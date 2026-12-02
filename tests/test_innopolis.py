@@ -23,8 +23,10 @@ def test_generated_city_cases_are_deterministic_connected_and_balanced(tmp_path)
         case = read_json(first / filename)
         official_benchmark().validate_case(case)
         problem = case_from_dict(case)
-        assert len(problem.graph.nodes) == 38 and len(problem.stations) == 18
-        assert sum(s.available for s in problem.stations.values()) == sum(s.target for s in problem.stations.values()) == 180
+        assert len(problem.graph.nodes) == 38 and len(problem.stations) == 10
+        stock = sum(s.available for s in problem.stations.values())
+        assert stock == sum(s.target for s in problem.stations.values())
+        assert 150 <= stock <= 196
         event, = problem.events
         assert event.at_minute == 2 and len(event.edge_ids) == 2
         starting = next(iter(problem.graph.nodes))

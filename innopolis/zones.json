@@ -529,13 +529,6 @@
       "size": 12
     },
     {
-      "id": "s002",
-      "node_id": "n008",
-      "name": "West residential quarter",
-      "kind": "residential",
-      "size": 10
-    },
-    {
       "id": "s003",
       "node_id": "n010",
       "name": "Medical centre",
@@ -557,39 +550,11 @@
       "size": 10
     },
     {
-      "id": "s006",
-      "node_id": "n016",
-      "name": "Campus residences",
-      "kind": "residential",
-      "size": 11
-    },
-    {
       "id": "s007",
       "node_id": "n017",
       "name": "Innopolis University",
       "kind": "business",
       "size": 14
-    },
-    {
-      "id": "s008",
-      "node_id": "n019",
-      "name": "Central square",
-      "kind": "leisure",
-      "size": 9
-    },
-    {
-      "id": "s009",
-      "node_id": "n021",
-      "name": "East bus stop",
-      "kind": "transit",
-      "size": 7
-    },
-    {
-      "id": "s010",
-      "node_id": "n024",
-      "name": "Sportivnaya district",
-      "kind": "residential",
-      "size": 9
     },
     {
       "id": "s011",
@@ -606,13 +571,6 @@
       "size": 13
     },
     {
-      "id": "s013",
-      "node_id": "n029",
-      "name": "East residential quarter",
-      "kind": "residential",
-      "size": 9
-    },
-    {
       "id": "s014",
       "node_id": "n032",
       "name": "Quarter Yu",
@@ -620,25 +578,11 @@
       "size": 12
     },
     {
-      "id": "s015",
-      "node_id": "n033",
-      "name": "South bus stop",
-      "kind": "transit",
-      "size": 7
-    },
-    {
       "id": "s016",
       "node_id": "n035",
       "name": "Artspace",
       "kind": "leisure",
       "size": 8
-    },
-    {
-      "id": "s017",
-      "node_id": "n037",
-      "name": "South park",
-      "kind": "leisure",
-      "size": 6
     }
   ],
   "trucks": [

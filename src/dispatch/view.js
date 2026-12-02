@@ -42,7 +42,7 @@
     try { renderer=new THREE.WebGLRenderer({antialias:true,alpha:false}); }
     catch(error) {
       document.getElementById("map-warning").dataset.show="true";
-        return {setup(){},setAssets(){},draw(){},zoom(){},fit(){},follow(){}};
+        return {setup(){},setAssets(){},draw(){},zoom(){},fit(){},follow(){},pickRoad(){},highlightRoad(){}};
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1,2));
     map.prepend(renderer.domElement);
@@ -59,8 +59,8 @@
     let dirty=true;
     const nav=DispatchNavigation.attach(canvas,map,target,document.getElementById("north"),()=>{dirty=true;});
     let current, city=null, positions, graph, assets=null, scooterPool=null, popovCenter=null, lastDraw=performance.now();
-    let following=null;
-    let routesGroup, blockGroup, markers=[], junctions=[], vans=[], lastRoads="", lastLight, parkingKey="";
+    let following=null, currentRouter;
+    let routesGroup, blockGroup, roadHighlight, markers=[], junctions=[], vans=[], lastRoads="", lastLight, parkingKey="";
     const assetGeometries=new Set();
     const themed=[];
     const resource=(light,dark,unlit=true)=>{
@@ -98,6 +98,7 @@
       resource(0x9b5b32,0x774d39,false),
     ];
     const closedMat=new THREE.MeshBasicMaterial({color:0xff756a});
+    const selectedRoadMat=new THREE.MeshBasicMaterial({color:0xffcf65});
     const cityWindows=new THREE.MeshBasicMaterial({color:0x9db6c6});
     const amber=new THREE.Color(0xffba70), windowDay=new THREE.Color(0x86a1b5);
     const mintA=new THREE.Color(0xe4eeed), mintB=new THREE.Color(0x152334);
@@ -417,7 +418,7 @@
       }
       const tag=document.createElement("span"), number=document.createElement("strong");
       tag.className="station-label";
-      tag.textContent=station.label || station.id;
+      tag.textContent=station.label || station.name || station.id;
       tag.append(number);
       tags.append(tag);
       return {tag,number,station,point,parking:parkingSpaces(roads,buildings,point)};
@@ -429,9 +430,7 @@
         rig.model.scale.setScalar(city ? .36 : .63);
         m.add(rig.model);
       } else meshBox(m,1.1,.65,2.2,0,.37,0,paint);
-      const nextStop=state.stops.slice(state.index).map(stop=>sim.idx.stations.get(stop.station_id).node_id)
-        .find(node=>node!==state.node);
-      const first=nextStop ? sim.router.path(state.node,nextStop)?.edges[0] : null;
+      const first=state.stops.slice(state.index).find(stop=>stop.edge_ids.length)?.edge_ids[0];
       const facing=state.traversal?.edge || (first && sim.idx.edges.get(first)) || state.lastTraversal?.edge;
       if(facing) m.rotation.y=heading(positions.get(facing.from),positions.get(facing.to));
       graph.add(m);
@@ -461,6 +460,7 @@
       graph=new THREE.Group();
       scene.add(graph);
       current=input;
+      currentRouter=sim.router;
       city=cityMap;
       const popov=city?.buildings.find(b=>b[2]==="landmark-popov");
       popovCenter=popov ? pointCity(popov[0].reduce((center,p)=>
@@ -497,6 +497,8 @@
       scooterPool=assets?DispatchAssets.scooterPool(assets.scooter,graph,Math.max(1,markers.length*6)):null;
       parkingKey="";
       routesGroup=new THREE.Group();blockGroup=new THREE.Group();graph.add(routesGroup,blockGroup);
+      roadHighlight=meshBox(graph,1,.04,1,0,0,0,selectedRoadMat);
+      roadHighlight.visible=false;
       for(const [i,van] of vans.entries()){
         van.trail=new THREE.Mesh(new THREE.BufferGeometry(),laneMat[i]);
         van.trail.frustumCulled=false;
@@ -527,9 +529,8 @@
           points=current.ahead || [];
           appendRoadPath(points,[positions.get(s.traversal.edge.to),
             ...(s.route || []).map(id=>positions.get(sim.idx.edges.get(id).to))]);
-        } else if(s.finished===null && s.stops[s.index] && !s.service) {
-          const destination=sim.idx.stations.get(s.stops[s.index].station_id).node_id;
-          const plan=sim.router.path(s.node,destination)?.edges || [];
+        } else if(s.finished===null && s.stops[s.index]) {
+          const plan=s.stops[s.index].edge_ids;
           if(plan.length){
             points=[positions.get(s.node)];
             appendRoadPath(points,[points[0],...plan.map(id=>positions.get(sim.idx.edges.get(id).to))]);
@@ -574,6 +575,34 @@
       screen.set(x,y,z).project(camera);
       return [(screen.x+1)*map.clientWidth/2,(1-screen.y)*map.clientHeight/2];
     };
+    function roadEndpoints(road){
+      const arm=benchmarkArms.get(roadKey(road.from,road.to));
+      return arm ? [arm.a,arm.b] : [positions.get(road.from),positions.get(road.to)];
+    }
+    function pickRoad(clientX,clientY,roads){
+      const rect=canvas.getBoundingClientRect(), x=clientX-rect.left, y=clientY-rect.top;
+      let nearest=null, closest=12;
+      for(const road of roads){
+        if(road.ids.every(id=>currentRouter.closed.has(id))) continue;
+        const [a,b]=roadEndpoints(road);
+        const [ax,ay]=coord(a.x,0,a.z), [bx,by]=coord(b.x,0,b.z);
+        const dx=bx-ax,dy=by-ay, squared=dx*dx+dy*dy;
+        if(!squared) continue;
+        const t=clamp(((x-ax)*dx+(y-ay)*dy)/squared,0,1);
+        const distance=Math.hypot(x-ax-t*dx,y-ay-t*dy);
+        if(distance<closest){nearest=road;closest=distance;}
+      }
+      return nearest;
+    }
+    function highlightRoad(road){
+      if(!roadHighlight) return;
+      roadHighlight.visible=Boolean(road);
+      if(!road) return;
+      const [a,b]=roadEndpoints(road);
+      roadHighlight.position.set((a.x+b.x)/2,city?.155:.195,(a.z+b.z)/2);
+      roadHighlight.scale.set(city?.32:1.04,.04,length(a,b));
+      roadHighlight.rotation.y=heading(a,b);
+    }
     function position(tag,x,y,z,shiftX=0,shiftY=0) {
       const projected=coord(x,y,z),left=projected[0]+shiftX,top=projected[1]+shiftY;
       tag.hidden=left<4 || left>map.clientWidth-4 || top<15 || top>map.clientHeight-7;
@@ -774,7 +803,7 @@
         }
         const [x,y]=position(tag,point.x,height,point.z,shiftX,shiftY);
         if(tag.hidden) continue;
-        const w=Math.max(42,(station.label || station.id).length*6+13);
+        const w=Math.max(42,(station.label || station.name || station.id).length*6+13);
         const shifts=city?[[0,0],[0,-39],[0,38],[w*.62,-18],[-w*.62,-18],[0,-71],[0,71],
           [w*.62,30],[-w*.62,30],[w,-11],[-w,-11]]:[[0,0]];
         const free=shifts.find(([dx,dy])=>{
@@ -820,7 +849,7 @@
       const driver=vans.find(van=>van.state.id===following);
       if(driver) nav.focus(driver.m.position.x,driver.m.position.z);
     }
-    return {setup,setAssets,draw,zoom:nav.zoomBy,fit(){following=null;nav.fit();},follow};
+    return {setup,setAssets,draw,zoom:nav.zoomBy,fit(){following=null;nav.fit();},follow,pickRoad,highlightRoad};
   }
   root.BenchmarkView={createView,vanColor};
 })(globalThis);

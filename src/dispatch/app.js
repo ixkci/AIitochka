@@ -8,7 +8,7 @@
   const timeFormatter=new Intl.NumberFormat("en",{maximumFractionDigits:2});
   const display=n=>timeFormatter.format(n+1e-10);
   const safeId=input=>String(input.id||"scenario").replace(/[^a-zA-Z0-9._-]/g,"_");
-  let input, sourceDocument, cityMap, sim, playing=false, timeOverride=null, shownLogs=-1;
+  let input, sourceDocument, cityMap, schematic, sim, playing=false, timeOverride=null, shownLogs=-1;
   const lighting={blend:0,night:0,sunrise:0,sunset:0};
 
   function readCity(item) {
@@ -58,18 +58,74 @@
     return {...item,scenario:{...item.scenario,stations},map:{...item.map,buildings}};
   }
   const algorithmList=$("algorithm"), objectiveList=$("objective");
-  for(const [id,label] of Object.entries(BenchmarkEngine.algorithms))
-    algorithmList.add(new Option(label,id));
+  const algorithmLabels={
+    official_greedy:"Official greedy",nearest:"Nearest",hill_climber:"Hill climber",
+    simulated_annealing:"Simulated annealing",genetic:"Genetic",
+  };
+  const registry=new Map();
+  const pickRoad=$("pick-road");
+  const mapElement=$("map"), pickStatus=$("pick-road-status");
+  let pickingRoad=false, roadPress, hoveredRoad;
+  const planningControls=[algorithmList,objectiveList,$("import"),pickRoad,
+    ...["play","next","finish","reset","compare","export"].map($)];
+  let roadGroups=[];
+  let planning=false, activeAlgorithm, activeObjective;
   let compareCases=new Map(), calculationCase=null, calculationObjective;
 
-  function projected(caseData,serviceRate,algorithm) {
-    if(!compareCases.has(algorithm)){
-      const options={algorithm,objective:objectiveList.value};
-      const preview=BenchmarkEngine.createSimulation(caseData,options,serviceRate);
-      preview.advance(caseData.deadline_minutes);
-      compareCases.set(algorithm,preview);
+  function selectCache(caseData) {
+    if(calculationCase===caseData && calculationObjective===objectiveList.value) return;
+    BenchmarkEngine.validate(caseData);
+    compareCases=new Map();calculationCase=caseData;calculationObjective=objectiveList.value;
+  }
+  async function projected(caseData,algorithm) {
+    if(compareCases.has(algorithm)) return compareCases.get(algorithm);
+    const result=await DispatchPython.solve(caseData,algorithm,objectiveList.value);
+    const preview=replayPlan(caseData,result);
+    compareCases.set(algorithm,preview);
+    return preview;
+  }
+  function replayPlan(caseData,result) {
+    const routes=new Map(result.solution.routes.map(route=>[route.truck_id,route.stops]));
+    const vans=[...caseData.trucks].sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0)
+      .map(truck=>({...truck,stops:routes.get(truck.id) || []}));
+    const preview=BenchmarkEngine.createSimulation(caseData,{vans,replans:result.replans});
+    preview.advance(caseData.deadline_minutes);
+    const replay=preview.metrics(), official=result.metrics;
+    if(replay.finish===null || Math.abs(replay.distance-official.distance_km)>.02 ||
+      Math.abs(replay.finish-official.makespan_minutes)>.02 || replay.complete!==official.complete ||
+      replay.unmet!==official.unmet_target){
+      throw new Error("The browser could not replay the Python planner's route.");
     }
-    return compareCases.get(algorithm);
+    return preview;
+  }
+  async function whilePlanning(task, {errorId="solver-error",resumePlayback=false}={}) {
+    if(planning) return false;
+    const wasPlaying=playing;
+    planning=true;
+    playing=false;
+    for(const control of planningControls) control.disabled=true;
+    if(resumePlayback) $("route-recalculating").hidden=false;
+    else $("planner-progress").textContent="Calculating routes…";
+    $(errorId).textContent="";
+    try {
+      await task();
+      return true;
+    } catch(error) {
+      $(errorId).textContent=error.message;
+      if(activeAlgorithm) algorithmList.value=activeAlgorithm;
+      if(activeObjective) objectiveList.value=activeObjective;
+      return false;
+    } finally {
+      planning=false;
+      if(resumePlayback){
+        $("route-recalculating").hidden=true;
+        playing=wasPlaying && Boolean(sim) && !sim.done();
+      }
+      $("planner-progress").textContent="";
+      for(const control of planningControls) control.disabled=!registry.size;
+      if(sim) drawUI();
+      else for(const id of ["play","next","finish","reset","compare","export"]) $(id).disabled=true;
+    }
   }
   function reportRow(...values) {
     const row=document.createElement("tr");
@@ -84,7 +140,7 @@
   function renderPlan(preview) {
     const stationName=id=>{
       const station=preview.idx.stations.get(id);
-      return station?.label || id;
+      return station?.label || station?.name || id;
     };
     $("allocation-rows").replaceChildren(...input.stations.map(s=>
       reportRow(stationName(s.id),s.available,s.target,preview.stock.get(s.id))));
@@ -97,7 +153,7 @@
         const arrival=preview.idx.stations.get(stop.station_id).node_id;
         const name=stationName(stop.station_id);
         const actual=state.visits[index];
-        const ids=actual?.edge_ids ?? sim.router.path(node,arrival)?.edges;
+        const ids=actual?.edge_ids ?? stop.edge_ids;
         const path=document.createElement("details"), title=document.createElement("summary");
         const change=stop.pickup?"+"+stop.pickup:"−"+stop.drop;
         title.textContent=previous+" → "+name+" ("+change+")";
@@ -118,8 +174,7 @@
     $("route-rows").replaceChildren(...(rows.length?rows:[reportRow("—","No stops","—")]));
   }
   function renderComparison() {
-    const options=Object.entries(BenchmarkEngine.algorithms);
-    const rows=options.map(([id,label])=>{
+    const rows=[...registry].map(([id,label])=>{
       const metrics=compareCases.get(id)?.metrics();
       const row=reportRow(label,metrics?display(metrics.distance):"—",
         metrics?.finish!=null?display(metrics.finish):"—",metrics?.unmet ?? "—",
@@ -129,7 +184,7 @@
     });
     $("compare-rows").replaceChildren(...rows);
   }
-  function load(item, keepCamera=false) {
+  async function load(item, keepCamera=false, prepared=null) {
     const raw=item;
     if(item?.format==="innopolis-map" && item!==sourceDocument){
       readCity(item);
@@ -137,21 +192,22 @@
     }
     const map=raw===sourceDocument?cityMap:item?.format==="innopolis-map"?item.map:null;
     const caseData=raw===sourceDocument?input:map?item.scenario:item;
-    const rate=map ? (caseData.service_minutes_per_scooter ?? .10) : 0;
-    if(calculationCase!==caseData || calculationObjective!==objectiveList.value){
-      BenchmarkEngine.validate(caseData);
-      compareCases=new Map();calculationCase=caseData;calculationObjective=objectiveList.value;
-    }
-    const preview=projected(caseData,rate,algorithmList.value);
-    const initialized=BenchmarkEngine.createSimulation(caseData,false,rate,preview.plan);
+    selectCache(caseData);
+    const preview=prepared || await projected(caseData,algorithmList.value);
+    if(prepared) compareCases.set(algorithmList.value,prepared);
+    activeAlgorithm=algorithmList.value;activeObjective=objectiveList.value;
+    const initialized=BenchmarkEngine.createSimulation(caseData,preview.plan);
     playing=false;
     timeOverride=null;
     sim=initialized;input=caseData;sourceDocument=raw;cityMap=map;
+    schematic=caseData.difficulty==="city" && caseData.synthetic===true;
     shownLogs=-1;
     $("case-id").textContent=(typeof item.title==="string" && map ? item.title : input.id)||"Custom scenario";
-    $("subtitle").textContent=map?"Innopolis · Road network from OpenStreetMap":"Benchmarks v2 · Road network and van routes";
+    $("subtitle").textContent=map?"Innopolis · Road network from OpenStreetMap":
+      schematic?"Innopolis · Schematic road network":"Benchmarks v2 · Road network and van routes";
+    configureRoads();
     $("city-credit").hidden=!map;
-    $("map").dataset.mode=map?"city":"benchmark";
+    $("map").dataset.mode=map?"city":schematic?"innopolis-schematic":"benchmark";
     view.setup(input,sim,map,keepCamera);
     const tracking=$("follow-van"), tracked=keepCamera?tracking.value:"";
     tracking.replaceChildren(new Option("Full map",""),...sim.states.map(state=>new Option("Follow "+state.id,state.id)));
@@ -160,7 +216,20 @@
     $("solver-error").textContent="";
     renderPlan(preview);
     renderComparison();
-    drawUI();
+  }
+  function configureRoads() {
+    setRoadPicking(false);
+    const groups=new Map();
+    const nodeName=id=>sim.idx.nodes.get(id).name || id;
+    for(const edge of input.edges){
+      const [from,to]=[edge.from,edge.to].sort();
+      const key=JSON.stringify([from,to]);
+      if(!groups.has(key)) groups.set(key,{from,to,label:nodeName(from)+" ↔ "+nodeName(to),street:"",ids:[]});
+      const road=groups.get(key);
+      road.street ||= edge.street_name || "";
+      road.ids.push(edge.id);
+    }
+    roadGroups=[...groups.values()].map(road=>({...road,label:road.street?road.street+" · "+road.label:road.label}));
   }
   function lightMinute() {return timeOverride ?? (startHours[input.period]*60+sim.now)%1440;}
   function clockLabel(minute) {
@@ -230,10 +299,11 @@
     const next=sim.events.find(e=>e.at_minute>sim.now+1e-9);
     $("next").disabled=finished || !next;
     $("finish").disabled=finished;
+    pickRoad.disabled=finished || sim.now+.001>=input.deadline_minutes ||
+      !roadGroups.some(road=>road.ids.some(id=>!sim.router.closed.has(id)));
+    if(pickRoad.disabled && pickingRoad) setRoadPicking(false);
     $("export").disabled=!result.complete;
-    $("export-hint").textContent=cityMap ?
-      "City travel schedules include loading time. The v2 evaluator assumes instant loading and unloading." :
-      result.complete ? "The export includes edge_ids and uses [] for a stop at the current node."
+    $("export-hint").textContent=result.complete ? "The export includes edge_ids and uses [] for a stop at the current node."
       : "Available after a complete run.";
     fleet.replaceChildren();
     for(const [i,s] of sim.states.entries()){
@@ -272,16 +342,14 @@
   $("import").onchange=async e=>{
     const file=e.target.files[0];
     if(!file) return;
-    try {
+    await whilePlanning(async()=>{
       const data=JSON.parse((await file.text()).replace(/^\uFEFF/,""));
-      load(data);
-    } catch(error) {
-      $("file-error").textContent="Could not load the file. "+error.message;
-    }
+      await load(data);
+    },{errorId:"file-error"});
     e.target.value="";
   };
-  $("play").onclick=()=>{
-    if(sim.done()) load(sourceDocument,true);
+  $("play").onclick=async()=>{
+    if(sim.done() && !await whilePlanning(()=>load(sourceDocument,true))) return;
     playing=!playing;
     if(playing) advance(sim.now);
     else drawUI();
@@ -293,21 +361,85 @@
   $("finish").onclick=()=>{
     playing=false;advance(input.deadline_minutes);
   };
-  $("reset").onclick=()=>load(sourceDocument,true);
-  function changeSolver() {
-    try {load(sourceDocument,true);}
-    catch(error) {$("solver-error").textContent=error.message;}
-  }
+  $("reset").onclick=()=>whilePlanning(()=>load(sourceDocument,true));
+  const changeSolver=()=>whilePlanning(()=>load(sourceDocument || builtins[0],true));
   algorithmList.onchange=changeSolver;
   objectiveList.onchange=changeSolver;
-  $("compare").onclick=()=>{
-    try {
-      $("solver-error").textContent="";
-      const rate=cityMap ? (input.service_minutes_per_scooter ?? .10) : 0;
-      for(const algorithm of Object.keys(BenchmarkEngine.algorithms)) projected(input,rate,algorithm);
-      renderComparison();
-    } catch(error) {$("solver-error").textContent=error.message;}
-  };
+  $("compare").onclick=()=>whilePlanning(async()=>{
+    selectCache(input);
+    const failures=[];
+    for(const [algorithm,label] of registry){
+      try {await projected(input,algorithm);}
+      catch(error) {failures.push(label+": "+error.message);}
+    }
+    renderComparison();
+    if(failures.length) throw new Error(failures.join(" · "));
+  });
+  function setRoadPicking(active) {
+    pickingRoad=active;
+    roadPress=hoveredRoad=null;
+    pickRoad.setAttribute("aria-pressed",String(active));
+    mapElement.toggleAttribute("data-picking-road",active);
+    pickStatus.hidden=!active;
+    pickStatus.textContent=active?"Click a road on the map. Press Esc to cancel.":"";
+    view.highlightRoad(null);
+  }
+  pickRoad.onclick=()=>setRoadPicking(!pickingRoad);
+  const onCanvas=e=>e.target instanceof HTMLCanvasElement;
+  mapElement.addEventListener("pointermove",e=>{
+    if(!pickingRoad || !onCanvas(e)) return;
+    const road=view.pickRoad(e.clientX,e.clientY,roadGroups);
+    hoveredRoad=road && {road,x:e.clientX,y:e.clientY};
+    view.highlightRoad(road);
+    pickStatus.textContent=road?.label || "Click a road on the map. Press Esc to cancel.";
+  });
+  function clearRoadHighlight(){
+    hoveredRoad=null;
+    view.highlightRoad(null);
+  }
+  mapElement.addEventListener("pointerleave",clearRoadHighlight);
+  mapElement.addEventListener("wheel",clearRoadHighlight,{passive:true});
+  mapElement.addEventListener("pointerdown",e=>{
+    if(!pickingRoad || !onCanvas(e) || e.button!==0) return;
+    const x=e.clientX,y=e.clientY;
+    const road=hoveredRoad && Math.hypot(x-hoveredRoad.x,y-hoveredRoad.y)<=5
+      ? hoveredRoad.road : view.pickRoad(x,y,roadGroups);
+    roadPress={x,y,road};
+  });
+  mapElement.addEventListener("click",e=>{
+    if(!pickingRoad || !roadPress || !onCanvas(e)) return;
+    const {x,y,road}=roadPress;
+    roadPress=null;
+    if(road && Math.hypot(e.clientX-x,e.clientY-y)<=5) closeSelectedRoad(road);
+  });
+  window.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && pickingRoad) setRoadPicking(false);
+  });
+  function closeSelectedRoad(road){
+    setRoadPicking(false);
+    return whilePlanning(async()=>{
+      if(!road || sim.done()) return;
+      const edgeIds=road.ids.filter(id=>!sim.router.closed.has(id));
+      if(!edgeIds.length) return;
+      const minute=sim.now, at=minute+.001;
+      if(at>=input.deadline_minutes) return;
+      const updated={...input,events:[...input.events,{at_minute:at,edge_ids:edgeIds}]};
+      const solution={routes:sim.plan.vans.map(van=>({truck_id:van.id,stops:van.stops}))};
+      const result=await DispatchPython.replay(updated,solution,activeObjective);
+      const preview=replayPlan(updated,result);
+      const prefix=BenchmarkEngine.createSimulation(updated,preview.plan);
+      if(minute>0 || sim.states.some(state=>state.entered.length)) prefix.advance(minute);
+      if(prefix.states.some((state,i)=>state.entered.join()!==sim.states[i].entered.join() ||
+        state.index!==sim.states[i].index)){
+        throw new Error("This closure would change a part of the route that has already been driven.");
+      }
+      const documentWithClosure=cityMap ? {...sourceDocument,map:cityMap,scenario:updated} : updated;
+      const mapTime=timeOverride;
+      await load(documentWithClosure,true,preview);
+      timeOverride=mapTime;
+      sim.advance(at);
+    },{resumePlayback:true});
+  }
   $("export").onclick=exported;
   $("plus").onclick=()=>view.zoom(1.21);
   $("minus").onclick=()=>view.zoom(1/1.21);
@@ -325,6 +457,7 @@
   function frame(now) {
     const dt=Math.max(0,Math.min(.10,(now-last)/1000));
     last=now;
+    if(!sim){requestAnimationFrame(frame);return;}
     if(playing) advance(sim.now+dt*Number($("speed").value)*(cityMap ? .10 : .40));
     const target=mapLighting(), mix=1-Math.exp(-dt*5);
     for(const key of Object.keys(lighting)){
@@ -334,12 +467,19 @@
     drawFrame();
     requestAnimationFrame(frame);
   }
-  load(builtins[0]);
-  Object.assign(lighting,mapLighting());
+  whilePlanning(async()=>{
+    for(const id of await DispatchPython.algorithms()){
+      const label=algorithmLabels[id] || id.replaceAll("_"," ");
+      registry.set(id,label);
+      algorithmList.add(new Option(label,id));
+    }
+    await load(builtins[0]);
+    Object.assign(lighting,mapLighting());
+  });
   requestAnimationFrame(frame);
   DispatchAssets.load().then(assets=>{
     view.setAssets(assets);
-    view.setup(input,sim,cityMap,true);
+    if(sim) view.setup(input,sim,cityMap,true);
     $("map").dataset.assetStatus="ready";
   }).catch(error=>{
     $("map").dataset.assetStatus="failed";
