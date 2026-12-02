@@ -1,0 +1,21 @@
+# Role 1B core
+
+Install from the project root with `python -m pip install -e ".[test]"`. Put the original `benchmarks_v2/` beside `pyproject.toml` or set `SCOOTERS_BENCHMARK_DIR` to its absolute location. Run `python -m pytest -q`, `make demo`, or `python -m uvicorn api.server:app --port 8000`. Regenerate the four schematic city cases with `python -m innopolis.build_case`.
+
+## Planning and scoring
+
+The graph holds directed roads with fixed weights for the selected period. Dijkstra uses the pair `(travel minutes, distance km)` and stores paths as immutable tuples. The two metrics returned for a node pair describe the same path. Coordinates are optional. The decoder precomputes the relevant station and start-node pairs once per run.
+
+The decoder splits nonzero station imbalances into pickup–delivery tasks of at most ten scooters. A candidate pair must have a reachable delivery path and at least one van that can reach the source and finish the delivery within the deadline when run alone. Initial matching fills the largest deficits first and sorts sources by the distance and duration of their fastest paths. Augmenting paths can reverse earlier matches to maximize the matched volume over admissible pairs. Matching considers individual transfers. Fleet schedules can still fail when several transfers compete for the same van and deadline. The decoder assigns each task to the van that can finish it first. Ties use incremental distance and then van ID. It skips unassignable tasks and counts their quantity as unmet.
+
+The search operates over permutations of fixed tasks. Default scoring orders feasible plans by total distance and then makespan. `makespan` reverses these criteria. An integer radix encoding preserves the order of decimal ticks and gives infeasible plans a finite higher score. When a case's tick ranges exceed binary64's exact integer range, the scorer uses coarser bins. The restricted pairing, earliest-finish assignment and fastest-path leg policy limit the search space. Travel under future closures can change the ranking found by the live decoder before events are revealed.
+
+For `known` with objective `km`, use `--routing distance` on CLI `solve` or `"routing": "distance"` on `/api/run` or `/api/compare`. This optional pass keeps the stops produced by the solver. It reserves time for the remaining fastest legs and looks for the shortest feasible leg within that budget. The constrained search keeps nondominated distance–time labels per node and can take longer than Dijkstra. This pass processes legs in route order, so its choices compete for the same time slack. A second simulation must confirm a complete plan with a better `(distance, makespan)` pair. Search history continues to describe the fastest-path decoder. Compare runs with the same routing policy. The default fastest-path policy applies to batch CSV and to live P0 routing.
+
+## Execution and replay
+
+The simulator advances a queue ordered by `(minute, truck ID)`. At a station, it unloads before loading. Stock is shared by all vans. Each edge entry checks the current closures and the arrival deadline. Known mode excludes every scheduled closure from the start. Live mode plans on the open graph. At a junction, a closure that intersects the pending leg triggers Dijkstra from that junction to the same stop. An edge already entered is completed. Visited stops, stock, loads and the travelled prefix remain in the execution record.
+
+`run_pipeline` exports an explicit path for every stop, then passes that solution to the unchanged official evaluator. It checks final stock, route details, completion and aggregate metrics. The API playback timeline is reconstructed from verified visits and traversals, with loads taken from the last visit before entry. The route sheet uses `solution.routes` for stops and edge IDs and `metrics.routes` for timings. The allocation view can combine input stock and targets with `metrics.final_stock`. `replans` records live decisions. The official `reroute_count` measures only automatic rerouting by its evaluator and is zero for explicit paths.
+
+The Innopolis demo chains four periods using actual final station stock. It uses 180 scooters and resets the empty fleet to the same demo start nodes at each period. Its road network is illustrative.

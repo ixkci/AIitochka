@@ -1,0 +1,658 @@
+{
+  "description": "Schematic teaching map inspired by Innopolis landmarks. Coordinates and roads are illustrative.",
+  "fleet": 180,
+  "nodes": [
+    {
+      "id": "n000",
+      "name": "Junction 1",
+      "x_km": -0.44,
+      "y_km": 0.88
+    },
+    {
+      "id": "n001",
+      "name": "North residential quarter",
+      "x_km": -0.21,
+      "y_km": 0.93
+    },
+    {
+      "id": "n002",
+      "name": "Junction 3",
+      "x_km": 0.04,
+      "y_km": 0.89
+    },
+    {
+      "id": "n003",
+      "name": "Junction 4",
+      "x_km": 0.27,
+      "y_km": 0.96
+    },
+    {
+      "id": "n004",
+      "name": "Junction 5",
+      "x_km": 0.51,
+      "y_km": 0.91
+    },
+    {
+      "id": "n005",
+      "name": "Rosatom",
+      "x_km": 0.77,
+      "y_km": 0.89
+    },
+    {
+      "id": "n006",
+      "name": "Junction 7",
+      "x_km": 0.99,
+      "y_km": 0.88
+    },
+    {
+      "id": "n007",
+      "name": "Junction 8",
+      "x_km": -0.49,
+      "y_km": 0.62
+    },
+    {
+      "id": "n008",
+      "name": "West residential quarter",
+      "x_km": -0.27,
+      "y_km": 0.64
+    },
+    {
+      "id": "n009",
+      "name": "Junction 10",
+      "x_km": -0.04,
+      "y_km": 0.59
+    },
+    {
+      "id": "n010",
+      "name": "Medical centre",
+      "x_km": 0.13,
+      "y_km": 0.52
+    },
+    {
+      "id": "n011",
+      "name": "Junction 12",
+      "x_km": 0.36,
+      "y_km": 0.6
+    },
+    {
+      "id": "n012",
+      "name": "North bus interchange",
+      "x_km": 0.55,
+      "y_km": 0.55
+    },
+    {
+      "id": "n013",
+      "name": "Junction 14",
+      "x_km": 0.71,
+      "y_km": 0.61
+    },
+    {
+      "id": "n014",
+      "name": "Innopark",
+      "x_km": 0.9,
+      "y_km": 0.44
+    },
+    {
+      "id": "n015",
+      "name": "Junction 16",
+      "x_km": -0.46,
+      "y_km": 0.3
+    },
+    {
+      "id": "n016",
+      "name": "Campus residences",
+      "x_km": -0.24,
+      "y_km": 0.32
+    },
+    {
+      "id": "n017",
+      "name": "Innopolis University",
+      "x_km": -0.01,
+      "y_km": 0.25
+    },
+    {
+      "id": "n018",
+      "name": "Junction 19",
+      "x_km": 0.19,
+      "y_km": 0.28
+    },
+    {
+      "id": "n019",
+      "name": "Central square",
+      "x_km": 0.39,
+      "y_km": 0.2
+    },
+    {
+      "id": "n020",
+      "name": "Junction 21",
+      "x_km": 0.57,
+      "y_km": 0.3
+    },
+    {
+      "id": "n021",
+      "name": "East bus stop",
+      "x_km": 0.76,
+      "y_km": 0.33
+    },
+    {
+      "id": "n022",
+      "name": "Junction 23",
+      "x_km": 0.97,
+      "y_km": 0.24
+    },
+    {
+      "id": "n023",
+      "name": "Junction 24",
+      "x_km": -0.47,
+      "y_km": -0.1
+    },
+    {
+      "id": "n024",
+      "name": "Sportivnaya district",
+      "x_km": -0.25,
+      "y_km": -0.13
+    },
+    {
+      "id": "n025",
+      "name": "Sports centre",
+      "x_km": -0.01,
+      "y_km": -0.086
+    },
+    {
+      "id": "n026",
+      "name": "Junction 27",
+      "x_km": 0.2,
+      "y_km": -0.11
+    },
+    {
+      "id": "n027",
+      "name": "Popov Technopark",
+      "x_km": 0.45,
+      "y_km": -0.13
+    },
+    {
+      "id": "n028",
+      "name": "Junction 29",
+      "x_km": 0.65,
+      "y_km": -0.06
+    },
+    {
+      "id": "n029",
+      "name": "East residential quarter",
+      "x_km": 0.82,
+      "y_km": -0.15
+    },
+    {
+      "id": "n030",
+      "name": "Junction 31",
+      "x_km": 1.01,
+      "y_km": -0.17
+    },
+    {
+      "id": "n031",
+      "name": "Junction 32",
+      "x_km": -0.45,
+      "y_km": -0.56
+    },
+    {
+      "id": "n032",
+      "name": "Quarter Yu",
+      "x_km": -0.23,
+      "y_km": -0.76
+    },
+    {
+      "id": "n033",
+      "name": "South bus stop",
+      "x_km": 0.01,
+      "y_km": -0.37
+    },
+    {
+      "id": "n034",
+      "name": "Junction 35",
+      "x_km": 0.2,
+      "y_km": -0.56
+    },
+    {
+      "id": "n035",
+      "name": "Artspace",
+      "x_km": 0.34,
+      "y_km": -0.88
+    },
+    {
+      "id": "n036",
+      "name": "Junction 37",
+      "x_km": 0.58,
+      "y_km": -0.59
+    },
+    {
+      "id": "n037",
+      "name": "South park",
+      "x_km": 0.82,
+      "y_km": -0.51
+    }
+  ],
+  "roads": [
+    {
+      "a": "n000",
+      "b": "n001",
+      "km": 0.27
+    },
+    {
+      "a": "n000",
+      "b": "n007",
+      "km": 0.31
+    },
+    {
+      "a": "n001",
+      "b": "n002",
+      "km": 0.29
+    },
+    {
+      "a": "n002",
+      "b": "n003",
+      "km": 0.28
+    },
+    {
+      "a": "n002",
+      "b": "n009",
+      "km": 0.36
+    },
+    {
+      "a": "n003",
+      "b": "n004",
+      "km": 0.28
+    },
+    {
+      "a": "n003",
+      "b": "n010",
+      "km": 0.53
+    },
+    {
+      "a": "n004",
+      "b": "n005",
+      "km": 0.3
+    },
+    {
+      "a": "n005",
+      "b": "n006",
+      "km": 0.26
+    },
+    {
+      "a": "n005",
+      "b": "n013",
+      "km": 0.33
+    },
+    {
+      "a": "n006",
+      "b": "n014",
+      "km": 0.51
+    },
+    {
+      "a": "n007",
+      "b": "n008",
+      "km": 0.26
+    },
+    {
+      "a": "n007",
+      "b": "n015",
+      "km": 0.37
+    },
+    {
+      "a": "n008",
+      "b": "n009",
+      "km": 0.27
+    },
+    {
+      "a": "n008",
+      "b": "n016",
+      "km": 0.37
+    },
+    {
+      "a": "n009",
+      "b": "n010",
+      "km": 0.22
+    },
+    {
+      "a": "n010",
+      "b": "n011",
+      "km": 0.28
+    },
+    {
+      "a": "n010",
+      "b": "n017",
+      "km": 0.35
+    },
+    {
+      "a": "n011",
+      "b": "n012",
+      "km": 0.23
+    },
+    {
+      "a": "n011",
+      "b": "n019",
+      "km": 0.46
+    },
+    {
+      "a": "n012",
+      "b": "n013",
+      "km": 0.2
+    },
+    {
+      "a": "n013",
+      "b": "n014",
+      "km": 0.3
+    },
+    {
+      "a": "n013",
+      "b": "n021",
+      "km": 0.33
+    },
+    {
+      "a": "n014",
+      "b": "n022",
+      "km": 0.25
+    },
+    {
+      "a": "n015",
+      "b": "n016",
+      "km": 0.26
+    },
+    {
+      "a": "n015",
+      "b": "n023",
+      "km": 0.46
+    },
+    {
+      "a": "n016",
+      "b": "n017",
+      "km": 0.28
+    },
+    {
+      "a": "n017",
+      "b": "n018",
+      "km": 0.24
+    },
+    {
+      "a": "n017",
+      "b": "n025",
+      "km": 0.39
+    },
+    {
+      "a": "n018",
+      "b": "n019",
+      "km": 0.25
+    },
+    {
+      "a": "n018",
+      "b": "n026",
+      "km": 0.45
+    },
+    {
+      "a": "n019",
+      "b": "n020",
+      "km": 0.24
+    },
+    {
+      "a": "n019",
+      "b": "n027",
+      "km": 0.39
+    },
+    {
+      "a": "n020",
+      "b": "n021",
+      "km": 0.23
+    },
+    {
+      "a": "n021",
+      "b": "n022",
+      "km": 0.27
+    },
+    {
+      "a": "n021",
+      "b": "n029",
+      "km": 0.55
+    },
+    {
+      "a": "n022",
+      "b": "n030",
+      "km": 0.47
+    },
+    {
+      "a": "n023",
+      "b": "n024",
+      "km": 0.26
+    },
+    {
+      "a": "n023",
+      "b": "n031",
+      "km": 0.53
+    },
+    {
+      "a": "n024",
+      "b": "n025",
+      "km": 0.28
+    },
+    {
+      "a": "n024",
+      "b": "n032",
+      "km": 0.72
+    },
+    {
+      "a": "n025",
+      "b": "n026",
+      "km": 0.25
+    },
+    {
+      "a": "n025",
+      "b": "n033",
+      "km": 0.33
+    },
+    {
+      "a": "n026",
+      "b": "n027",
+      "km": 0.29
+    },
+    {
+      "a": "n027",
+      "b": "n028",
+      "km": 0.25
+    },
+    {
+      "a": "n027",
+      "b": "n035",
+      "km": 0.86
+    },
+    {
+      "a": "n028",
+      "b": "n029",
+      "km": 0.23
+    },
+    {
+      "a": "n028",
+      "b": "n036",
+      "km": 0.61
+    },
+    {
+      "a": "n029",
+      "b": "n030",
+      "km": 0.22
+    },
+    {
+      "a": "n030",
+      "b": "n037",
+      "km": 0.45
+    },
+    {
+      "a": "n031",
+      "b": "n032",
+      "km": 0.34
+    },
+    {
+      "a": "n032",
+      "b": "n033",
+      "km": 0.52
+    },
+    {
+      "a": "n033",
+      "b": "n034",
+      "km": 0.31
+    },
+    {
+      "a": "n034",
+      "b": "n035",
+      "km": 0.4
+    },
+    {
+      "a": "n035",
+      "b": "n036",
+      "km": 0.43
+    },
+    {
+      "a": "n036",
+      "b": "n037",
+      "km": 0.29
+    }
+  ],
+  "zones": [
+    {
+      "id": "s000",
+      "node_id": "n001",
+      "name": "North residential quarter",
+      "kind": "residential",
+      "size": 12
+    },
+    {
+      "id": "s001",
+      "node_id": "n005",
+      "name": "Rosatom",
+      "kind": "business",
+      "size": 12
+    },
+    {
+      "id": "s002",
+      "node_id": "n008",
+      "name": "West residential quarter",
+      "kind": "residential",
+      "size": 10
+    },
+    {
+      "id": "s003",
+      "node_id": "n010",
+      "name": "Medical centre",
+      "kind": "business",
+      "size": 8
+    },
+    {
+      "id": "s004",
+      "node_id": "n012",
+      "name": "North bus interchange",
+      "kind": "transit",
+      "size": 10
+    },
+    {
+      "id": "s005",
+      "node_id": "n014",
+      "name": "Innopark",
+      "kind": "business",
+      "size": 10
+    },
+    {
+      "id": "s006",
+      "node_id": "n016",
+      "name": "Campus residences",
+      "kind": "residential",
+      "size": 11
+    },
+    {
+      "id": "s007",
+      "node_id": "n017",
+      "name": "Innopolis University",
+      "kind": "business",
+      "size": 14
+    },
+    {
+      "id": "s008",
+      "node_id": "n019",
+      "name": "Central square",
+      "kind": "leisure",
+      "size": 9
+    },
+    {
+      "id": "s009",
+      "node_id": "n021",
+      "name": "East bus stop",
+      "kind": "transit",
+      "size": 7
+    },
+    {
+      "id": "s010",
+      "node_id": "n024",
+      "name": "Sportivnaya district",
+      "kind": "residential",
+      "size": 9
+    },
+    {
+      "id": "s011",
+      "node_id": "n025",
+      "name": "Sports centre",
+      "kind": "leisure",
+      "size": 10
+    },
+    {
+      "id": "s012",
+      "node_id": "n027",
+      "name": "Popov Technopark",
+      "kind": "business",
+      "size": 13
+    },
+    {
+      "id": "s013",
+      "node_id": "n029",
+      "name": "East residential quarter",
+      "kind": "residential",
+      "size": 9
+    },
+    {
+      "id": "s014",
+      "node_id": "n032",
+      "name": "Quarter Yu",
+      "kind": "residential",
+      "size": 12
+    },
+    {
+      "id": "s015",
+      "node_id": "n033",
+      "name": "South bus stop",
+      "kind": "transit",
+      "size": 7
+    },
+    {
+      "id": "s016",
+      "node_id": "n035",
+      "name": "Artspace",
+      "kind": "leisure",
+      "size": 8
+    },
+    {
+      "id": "s017",
+      "node_id": "n037",
+      "name": "South park",
+      "kind": "leisure",
+      "size": 6
+    }
+  ],
+  "trucks": [
+    {
+      "id": "v0",
+      "start_node_id": "n017"
+    },
+    {
+      "id": "v1",
+      "start_node_id": "n027"
+    },
+    {
+      "id": "v2",
+      "start_node_id": "n033"
+    }
+  ]
+}
