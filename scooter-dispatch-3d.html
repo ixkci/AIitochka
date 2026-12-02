@@ -31,6 +31,7 @@
           <button type="button" id="fit" aria-label="Fit the entire map" title="Fit the entire map">Full map</button>
         </div>
         <div class="key"><span><i class="station"></i>Scooter station</span><span><i></i>Route</span><span><i class="blocked"></i>Road closure</span></div>
+        <div class="route-recalculating" id="route-recalculating" role="status" hidden>Recalculating route…</div>
         <div class="city-credit" id="city-credit" hidden><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a></div>
       </div>
       <div class="map-warning" id="map-warning">The 3D map requires WebGL. Planning and route export are available in the sidebar.</div>
@@ -91,10 +92,10 @@
       </tr></thead><tbody id="compare-rows"></tbody></table></div>
     </section>
     <section class="panel">
-      <h2>Events</h2>
+      <h2>Close road</h2>
       <div id="road-closure-controls">
-        <label class="field">Road<select id="closure-road"></select></label>
-        <button type="button" id="close-road">Close road</button>
+        <button type="button" id="pick-road" aria-pressed="false">Pick on map</button>
+        <small id="pick-road-status" role="status" hidden></small>
       </div>
       <ul class="events" id="events"></ul>
     </section>

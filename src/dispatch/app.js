@@ -63,8 +63,10 @@
     simulated_annealing:"Simulated annealing",genetic:"Genetic",
   };
   const registry=new Map();
-  const closureRoad=$("closure-road"), closeRoad=$("close-road");
-  const planningControls=[algorithmList,objectiveList,$("import"),closureRoad,closeRoad,
+  const pickRoad=$("pick-road");
+  const mapElement=$("map"), pickStatus=$("pick-road-status");
+  let pickingRoad=false, roadPress, hoveredRoad;
+  const planningControls=[algorithmList,objectiveList,$("import"),pickRoad,
     ...["play","next","finish","reset","compare","export"].map($)];
   let roadGroups=[];
   let planning=false, activeAlgorithm, activeObjective;
@@ -96,12 +98,14 @@
     }
     return preview;
   }
-  async function whilePlanning(task, errorId="solver-error") {
+  async function whilePlanning(task, {errorId="solver-error",resumePlayback=false}={}) {
     if(planning) return false;
+    const wasPlaying=playing;
     planning=true;
     playing=false;
     for(const control of planningControls) control.disabled=true;
-    $("planner-progress").textContent="Calculating routes…";
+    if(resumePlayback) $("route-recalculating").hidden=false;
+    else $("planner-progress").textContent="Calculating routes…";
     $(errorId).textContent="";
     try {
       await task();
@@ -113,6 +117,10 @@
       return false;
     } finally {
       planning=false;
+      if(resumePlayback){
+        $("route-recalculating").hidden=true;
+        playing=wasPlaying && Boolean(sim) && !sim.done();
+      }
       $("planner-progress").textContent="";
       for(const control of planningControls) control.disabled=!registry.size;
       if(sim) drawUI();
@@ -197,7 +205,6 @@
     $("case-id").textContent=(typeof item.title==="string" && map ? item.title : input.id)||"Custom scenario";
     $("subtitle").textContent=map?"Innopolis · Road network from OpenStreetMap":
       schematic?"Innopolis · Schematic road network":"Benchmarks v2 · Road network and van routes";
-    $("road-closure-controls").hidden=Boolean(map) || schematic;
     configureRoads();
     $("city-credit").hidden=!map;
     $("map").dataset.mode=map?"city":schematic?"innopolis-schematic":"benchmark";
@@ -211,18 +218,18 @@
     renderComparison();
   }
   function configureRoads() {
-    roadGroups=[];
-    closureRoad.replaceChildren();
-    if(cityMap || schematic) return;
+    setRoadPicking(false);
     const groups=new Map();
+    const nodeName=id=>sim.idx.nodes.get(id).name || id;
     for(const edge of input.edges){
       const [from,to]=[edge.from,edge.to].sort();
       const key=JSON.stringify([from,to]);
-      if(!groups.has(key)) groups.set(key,{label:from+" ↔ "+to,ids:[]});
-      groups.get(key).ids.push(edge.id);
+      if(!groups.has(key)) groups.set(key,{from,to,label:nodeName(from)+" ↔ "+nodeName(to),street:"",ids:[]});
+      const road=groups.get(key);
+      road.street ||= edge.street_name || "";
+      road.ids.push(edge.id);
     }
-    roadGroups=[...groups.values()].sort((a,b)=>a.label.localeCompare(b.label));
-    for(const [index,road] of roadGroups.entries()) closureRoad.add(new Option(road.label,index));
+    roadGroups=[...groups.values()].map(road=>({...road,label:road.street?road.street+" · "+road.label:road.label}));
   }
   function lightMinute() {return timeOverride ?? (startHours[input.period]*60+sim.now)%1440;}
   function clockLabel(minute) {
@@ -292,9 +299,9 @@
     const next=sim.events.find(e=>e.at_minute>sim.now+1e-9);
     $("next").disabled=finished || !next;
     $("finish").disabled=finished;
-    const road=roadGroups[Number(closureRoad.value)];
-    closeRoad.disabled=!road || finished || sim.now+.001>=input.deadline_minutes ||
-      road.ids.every(id=>sim.router.closed.has(id));
+    pickRoad.disabled=finished || sim.now+.001>=input.deadline_minutes ||
+      !roadGroups.some(road=>road.ids.some(id=>!sim.router.closed.has(id)));
+    if(pickRoad.disabled && pickingRoad) setRoadPicking(false);
     $("export").disabled=!result.complete;
     $("export-hint").textContent=result.complete ? "The export includes edge_ids and uses [] for a stop at the current node."
       : "Available after a complete run.";
@@ -338,7 +345,7 @@
     await whilePlanning(async()=>{
       const data=JSON.parse((await file.text()).replace(/^\uFEFF/,""));
       await load(data);
-    },"file-error");
+    },{errorId:"file-error"});
     e.target.value="";
   };
   $("play").onclick=async()=>{
@@ -368,27 +375,71 @@
     renderComparison();
     if(failures.length) throw new Error(failures.join(" · "));
   });
-  closureRoad.onchange=drawUI;
-  closeRoad.onclick=()=>whilePlanning(async()=>{
-    const road=roadGroups[Number(closureRoad.value)];
-    if(!road || cityMap || schematic || sim.done()) return;
-    const edgeIds=road.ids.filter(id=>!sim.router.closed.has(id));
-    if(!edgeIds.length) return;
-    const minute=sim.now, at=minute+.001;
-    if(at>=input.deadline_minutes) return;
-    const updated={...input,events:[...input.events,{at_minute:at,edge_ids:edgeIds}]};
-    const solution={routes:sim.plan.vans.map(van=>({truck_id:van.id,stops:van.stops}))};
-    const result=await DispatchPython.replay(updated,solution,activeObjective);
-    const preview=replayPlan(updated,result);
-    const prefix=BenchmarkEngine.createSimulation(updated,preview.plan);
-    if(minute>0 || sim.states.some(state=>state.entered.length)) prefix.advance(minute);
-    if(prefix.states.some((state,i)=>state.entered.join()!==sim.states[i].entered.join() ||
-      state.index!==sim.states[i].index)){
-      throw new Error("This closure would change a part of the route that has already been driven.");
-    }
-    await load(updated,true,preview);
-    advance(at);
+  function setRoadPicking(active) {
+    pickingRoad=active;
+    roadPress=hoveredRoad=null;
+    pickRoad.setAttribute("aria-pressed",String(active));
+    mapElement.toggleAttribute("data-picking-road",active);
+    pickStatus.hidden=!active;
+    pickStatus.textContent=active?"Click a road on the map. Press Esc to cancel.":"";
+    view.highlightRoad(null);
+  }
+  pickRoad.onclick=()=>setRoadPicking(!pickingRoad);
+  const onCanvas=e=>e.target instanceof HTMLCanvasElement;
+  mapElement.addEventListener("pointermove",e=>{
+    if(!pickingRoad || !onCanvas(e)) return;
+    const road=view.pickRoad(e.clientX,e.clientY,roadGroups);
+    hoveredRoad=road && {road,x:e.clientX,y:e.clientY};
+    view.highlightRoad(road);
+    pickStatus.textContent=road?.label || "Click a road on the map. Press Esc to cancel.";
   });
+  function clearRoadHighlight(){
+    hoveredRoad=null;
+    view.highlightRoad(null);
+  }
+  mapElement.addEventListener("pointerleave",clearRoadHighlight);
+  mapElement.addEventListener("wheel",clearRoadHighlight,{passive:true});
+  mapElement.addEventListener("pointerdown",e=>{
+    if(!pickingRoad || !onCanvas(e) || e.button!==0) return;
+    const x=e.clientX,y=e.clientY;
+    const road=hoveredRoad && Math.hypot(x-hoveredRoad.x,y-hoveredRoad.y)<=5
+      ? hoveredRoad.road : view.pickRoad(x,y,roadGroups);
+    roadPress={x,y,road};
+  });
+  mapElement.addEventListener("click",e=>{
+    if(!pickingRoad || !roadPress || !onCanvas(e)) return;
+    const {x,y,road}=roadPress;
+    roadPress=null;
+    if(road && Math.hypot(e.clientX-x,e.clientY-y)<=5) closeSelectedRoad(road);
+  });
+  window.addEventListener("keydown",e=>{
+    if(e.key==="Escape" && pickingRoad) setRoadPicking(false);
+  });
+  function closeSelectedRoad(road){
+    setRoadPicking(false);
+    return whilePlanning(async()=>{
+      if(!road || sim.done()) return;
+      const edgeIds=road.ids.filter(id=>!sim.router.closed.has(id));
+      if(!edgeIds.length) return;
+      const minute=sim.now, at=minute+.001;
+      if(at>=input.deadline_minutes) return;
+      const updated={...input,events:[...input.events,{at_minute:at,edge_ids:edgeIds}]};
+      const solution={routes:sim.plan.vans.map(van=>({truck_id:van.id,stops:van.stops}))};
+      const result=await DispatchPython.replay(updated,solution,activeObjective);
+      const preview=replayPlan(updated,result);
+      const prefix=BenchmarkEngine.createSimulation(updated,preview.plan);
+      if(minute>0 || sim.states.some(state=>state.entered.length)) prefix.advance(minute);
+      if(prefix.states.some((state,i)=>state.entered.join()!==sim.states[i].entered.join() ||
+        state.index!==sim.states[i].index)){
+        throw new Error("This closure would change a part of the route that has already been driven.");
+      }
+      const documentWithClosure=cityMap ? {...sourceDocument,map:cityMap,scenario:updated} : updated;
+      const mapTime=timeOverride;
+      await load(documentWithClosure,true,preview);
+      timeOverride=mapTime;
+      sim.advance(at);
+    },{resumePlayback:true});
+  }
   $("export").onclick=exported;
   $("plus").onclick=()=>view.zoom(1.21);
   $("minus").onclick=()=>view.zoom(1/1.21);
