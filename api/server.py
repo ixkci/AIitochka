@@ -83,7 +83,8 @@ def run(request: RunRequest) -> dict:
     case = _case(request.case_id) if request.case_id is not None else request.case
     dumps(case, allow_nan=False)
     result = run_pipeline(case, request.algo, request.seed, request.objective, request.mode,
-                          [event.model_dump() for event in request.user_events], routing=request.routing)
+                          [event.model_dump() for event in request.user_events], routing=request.routing,
+                          pathfinding=request.pathfinding)
     if result.status == "error":
         raise ValueError(result.metrics["error"])
     return asdict(result)
@@ -91,7 +92,8 @@ def run(request: RunRequest) -> dict:
 
 def _compare_row(result: RunResult) -> CompareRow:
     return CompareRow(case_id=result.case_id, algo=result.algo, seed=result.seed, objective=result.objective,
-                      mode=result.mode, routing=result.routing, status=result.status, runtime_ms=result.runtime_ms,
+                      mode=result.mode, routing=result.routing, pathfinding=result.pathfinding,
+                      status=result.status, runtime_ms=result.runtime_ms,
                       replan_count=len(result.replans), **result.metrics)
 
 
@@ -101,7 +103,7 @@ def compare(request: CompareRequest) -> list[CompareRow]:
     events = [event.model_dump() for event in request.user_events]
     case_from_dict({**case, "events": [*case["events"], *events]}, build_task_list=False)
     return [_compare_row(run_pipeline(case, algo, seed, request.objective, request.mode, events,
-                                      routing=request.routing))
+                                      routing=request.routing, pathfinding=request.pathfinding))
             for algo in request.algos for seed in request.seeds]
 
 

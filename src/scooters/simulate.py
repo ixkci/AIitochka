@@ -8,6 +8,7 @@ from .decoder import MODES
 from .io import from_official, official_benchmark, submitted_paths
 from .model import PathMap, Plan, Problem
 from .replan import replan_at
+from .routing import DistanceRouter
 from .state import EPS, ClosureClock, TruckState
 
 
@@ -43,11 +44,14 @@ def timeline_from_routes(routes: list[dict]) -> list[dict]:
     return sorted(events, key=lambda event: (event.get("t", event.get("t_depart")), event["truck_id"]))
 
 
-def simulate(problem: Problem, plan: Plan, mode: str = "known", *, paths: PathMap | None = None) -> SimResult:
+def simulate(problem: Problem, plan: Plan, mode: str = "known", *, paths: PathMap | None = None,
+             initial_paths: PathMap | None = None, router: DistanceRouter | None = None,
+             by_distance: bool = True) -> SimResult:
     """Run our route policy, or verify fixed legs supplied in the path map."""
     if mode not in MODES:
         raise ValueError(f"Unknown planning mode: {mode}")
     fixed = paths or {}
+    planned = dict(initial_paths or {})
     if set(plan) - problem.trucks.keys():
         raise ValueError("Plan contains an unknown truck")
     for stops in plan.values():
@@ -84,8 +88,11 @@ def simulate(problem: Problem, plan: Plan, mode: str = "known", *, paths: PathMa
             if state.pending is None:
                 if key in fixed:
                     state.pending = fixed[key]
+                elif key in planned:
+                    state.pending = planned[key]
                 else:
-                    initial_path = problem.graph.shortest(state.node, target, initial_closed)
+                    initial_path = (router.path(state.node, target, initial_closed, False) if router is not None
+                                    else problem.graph.shortest(state.node, target, initial_closed))
                     if initial_path is None:
                         state.unserved_stops = [s.station_id for s in state.stops[state.stop_index:]]
                         break
@@ -94,7 +101,7 @@ def simulate(problem: Problem, plan: Plan, mode: str = "known", *, paths: PathMa
             blocked = closed.intersection(state.pending)
             if mode == "live" and key not in fixed and blocked:
                 old = state.pending
-                new = replan_at(problem, state, closed)
+                new = replan_at(problem, state, closed, router=router, planned=planned, by_distance=by_distance)
                 state.reroutes.append({"at_minute": minute, "node_id": state.node, "station_id": stop.station_id,
                                        "closed_edge_ids": sorted(blocked),
                                        "new_edge_ids": list(new) if new is not None else None})

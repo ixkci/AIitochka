@@ -4,11 +4,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
 
-from scooters.routing import validate_routing
+from scooters.routing import resolve_routing
 
 Objective = Literal["km", "makespan"]
 Mode = Literal["known", "live"]
-Routing = Literal["fastest", "distance"]
+Routing = Literal["auto", "fastest", "distance"]
+Pathfinding = Literal["astar", "dijkstra"]
 Algorithm = Literal["official_greedy", "nearest", "hill_climber", "simulated_annealing", "genetic"]
 
 
@@ -24,12 +25,13 @@ class ClosureRequest(RequestModel):
 class PlanningRequest(RequestModel):
     objective: Objective = "km"
     mode: Mode = "known"
-    routing: Routing = "fastest"
+    routing: Routing = "auto"
+    pathfinding: Pathfinding = "astar"
     user_events: list[ClosureRequest] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def routing_supported(self):
-        validate_routing(self.routing, self.mode, self.objective)
+        resolve_routing(self.routing, self.objective)
         return self
 
 
@@ -64,6 +66,7 @@ class CompareRow(BaseModel):
     objective: Objective
     mode: Mode
     routing: Routing
+    pathfinding: Pathfinding
     status: Literal["ok", "error"]
     runtime_ms: float
     complete: bool | None = None

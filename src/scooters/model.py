@@ -1,9 +1,15 @@
 """Validated case data and solver-facing plan types."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
 from math import inf
+from typing import TYPE_CHECKING
 
 from .graph import Graph
+
+if TYPE_CHECKING:
+    from .routing import DistanceRouter
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,11 +67,19 @@ class Problem:
     graph: Graph
     tasks: tuple[Task, ...]
     planning_closed: frozenset[str] = frozenset()
+    planning_distance: bool = False
+    planning_router: DistanceRouter | None = None
 
     def minutes(self, node_a: str, node_b: str) -> float:
-        path = self.graph.shortest(node_a, node_b, self.planning_closed)
+        path = self._planning_path(node_a, node_b)
         return path[1] if path is not None else inf
 
     def km(self, node_a: str, node_b: str) -> float:
-        path = self.graph.shortest(node_a, node_b, self.planning_closed)
+        path = self._planning_path(node_a, node_b)
         return path[2] if path is not None else inf
+
+    def _planning_path(self, node_a: str, node_b: str):
+        if self.planning_router is not None:
+            return self.planning_router.measured_path(node_a, node_b, self.planning_closed, self.planning_distance)
+        shortest = self.graph.shortest_distance if self.planning_distance else self.graph.shortest
+        return shortest(node_a, node_b, self.planning_closed)
