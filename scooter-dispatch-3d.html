@@ -50,6 +50,7 @@
   <aside class="sidebar" aria-label="Scenario results">
     <section class="panel">
       <h2>Planning</h2>
+      <small id="planner-progress" role="status"></small>
       <label class="field">Algorithm<select id="algorithm"></select></label>
       <label class="field">Objective<select id="objective">
         <option value="km" selected>km · Total distance</option>
@@ -89,7 +90,14 @@
         <th>Algorithm</th><th>km</th><th>min</th><th>Shortfall</th><th>Result</th>
       </tr></thead><tbody id="compare-rows"></tbody></table></div>
     </section>
-    <section class="panel"><h2>Events</h2><ul class="events" id="events"></ul></section>
+    <section class="panel">
+      <h2>Events</h2>
+      <div id="road-closure-controls">
+        <label class="field">Road<select id="closure-road"></select></label>
+        <button type="button" id="close-road">Close road</button>
+      </div>
+      <ul class="events" id="events"></ul>
+    </section>
     <section class="panel">
       <h2>Map and lighting</h2>
       <label class="field">Theme
@@ -118,6 +126,9 @@
 <script src="src/dispatch/assets.js"></script>
 <script src="src/dispatch/navigation.js"></script>
 <script src="src/dispatch/view.js"></script>
+<script src="src/dispatch/vendor/python/runtime.js"></script>
+<script src="src/dispatch/data/python-sources.js"></script>
+<script src="src/dispatch/python-planner.js"></script>
 <script src="src/dispatch/app.js"></script>
 </body>
 </html>

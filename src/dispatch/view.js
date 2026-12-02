@@ -417,7 +417,7 @@
       }
       const tag=document.createElement("span"), number=document.createElement("strong");
       tag.className="station-label";
-      tag.textContent=station.label || station.id;
+      tag.textContent=station.label || station.name || station.id;
       tag.append(number);
       tags.append(tag);
       return {tag,number,station,point,parking:parkingSpaces(roads,buildings,point)};
@@ -429,9 +429,7 @@
         rig.model.scale.setScalar(city ? .36 : .63);
         m.add(rig.model);
       } else meshBox(m,1.1,.65,2.2,0,.37,0,paint);
-      const nextStop=state.stops.slice(state.index).map(stop=>sim.idx.stations.get(stop.station_id).node_id)
-        .find(node=>node!==state.node);
-      const first=nextStop ? sim.router.path(state.node,nextStop)?.edges[0] : null;
+      const first=state.stops.slice(state.index).find(stop=>stop.edge_ids.length)?.edge_ids[0];
       const facing=state.traversal?.edge || (first && sim.idx.edges.get(first)) || state.lastTraversal?.edge;
       if(facing) m.rotation.y=heading(positions.get(facing.from),positions.get(facing.to));
       graph.add(m);
@@ -527,9 +525,8 @@
           points=current.ahead || [];
           appendRoadPath(points,[positions.get(s.traversal.edge.to),
             ...(s.route || []).map(id=>positions.get(sim.idx.edges.get(id).to))]);
-        } else if(s.finished===null && s.stops[s.index] && !s.service) {
-          const destination=sim.idx.stations.get(s.stops[s.index].station_id).node_id;
-          const plan=sim.router.path(s.node,destination)?.edges || [];
+        } else if(s.finished===null && s.stops[s.index]) {
+          const plan=s.stops[s.index].edge_ids;
           if(plan.length){
             points=[positions.get(s.node)];
             appendRoadPath(points,[points[0],...plan.map(id=>positions.get(sim.idx.edges.get(id).to))]);
@@ -774,7 +771,7 @@
         }
         const [x,y]=position(tag,point.x,height,point.z,shiftX,shiftY);
         if(tag.hidden) continue;
-        const w=Math.max(42,(station.label || station.id).length*6+13);
+        const w=Math.max(42,(station.label || station.name || station.id).length*6+13);
         const shifts=city?[[0,0],[0,-39],[0,38],[w*.62,-18],[-w*.62,-18],[0,-71],[0,71],
           [w*.62,30],[-w*.62,30],[w,-11],[-w,-11]]:[[0,0]];
         const free=shifts.find(([dx,dy])=>{
