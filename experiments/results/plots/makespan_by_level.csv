@@ -1,0 +1,16 @@
+level,algo,makespan_mean
+easy,official_greedy,22.8
+easy,nearest,16.2938
+easy,hill_climber,18.5443
+easy,simulated_annealing,18.5443
+easy,genetic,18.620533333333334
+medium,official_greedy,62.7812
+medium,nearest,33.4996
+medium,hill_climber,47.36646666666667
+medium,simulated_annealing,47.29123333333333
+medium,genetic,48.5419
+hard,official_greedy,115.50540000000001
+hard,nearest,56.2251
+hard,hill_climber,87.96986666666666
+hard,simulated_annealing,87.05596666666666
+hard,genetic,88.9114

@@ -1,0 +1,127 @@
+{
+  "conditions": {
+    "n_cases": 300,
+    "subset": "stratified300",
+    "seeds": [
+      0,
+      1,
+      2
+    ],
+    "mode": "known",
+    "objective": "km",
+    "date": "2026-12-02"
+  },
+  "by_level": {
+    "easy": {
+      "official_greedy": {
+        "km_mean": 17.7482,
+        "makespan_mean": 22.8,
+        "runtime_ms_mean": 0.6366420013364404,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 0.0
+      },
+      "nearest": {
+        "km_mean": 11.6299,
+        "makespan_mean": 16.2938,
+        "runtime_ms_mean": 0.14345600007800385,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 32.56577137163802
+      },
+      "hill_climber": {
+        "km_mean": 15.2065,
+        "makespan_mean": 18.5443,
+        "runtime_ms_mean": 33.74682166671846,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 12.776759594516383
+      },
+      "simulated_annealing": {
+        "km_mean": 15.2065,
+        "makespan_mean": 18.5443,
+        "runtime_ms_mean": 36.865924333493844,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 12.776759594516385
+      },
+      "genetic": {
+        "km_mean": 15.231633333333333,
+        "makespan_mean": 18.620533333333334,
+        "runtime_ms_mean": 66.64277899923036,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 12.64635673597373
+      }
+    },
+    "medium": {
+      "official_greedy": {
+        "km_mean": 72.2823,
+        "makespan_mean": 62.7812,
+        "runtime_ms_mean": 4.019406001607422,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 0.0
+      },
+      "nearest": {
+        "km_mean": 34.4219,
+        "makespan_mean": 33.4996,
+        "runtime_ms_mean": 1.8820280011277646,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 51.676513062645704
+      },
+      "hill_climber": {
+        "km_mean": 55.535,
+        "makespan_mean": 47.36646666666667,
+        "runtime_ms_mean": 168.54467100007847,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 22.888166844712803
+      },
+      "simulated_annealing": {
+        "km_mean": 55.4557,
+        "makespan_mean": 47.29123333333333,
+        "runtime_ms_mean": 178.47855133344032,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 22.994817425483326
+      },
+      "genetic": {
+        "km_mean": 56.87246666666667,
+        "makespan_mean": 48.5419,
+        "runtime_ms_mean": 98.89719199951894,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 20.98665421340485
+      }
+    },
+    "hard": {
+      "official_greedy": {
+        "km_mean": 219.4606,
+        "makespan_mean": 115.50540000000001,
+        "runtime_ms_mean": 48.052097999025136,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 0.0
+      },
+      "nearest": {
+        "km_mean": 86.8716,
+        "makespan_mean": 56.2251,
+        "runtime_ms_mean": 27.5820459969691,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 59.837307218974686
+      },
+      "hill_climber": {
+        "km_mean": 164.73306666666667,
+        "makespan_mean": 87.96986666666666,
+        "runtime_ms_mean": 468.42659800022375,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 24.803369161364486
+      },
+      "simulated_annealing": {
+        "km_mean": 162.14446666666666,
+        "makespan_mean": 87.05596666666666,
+        "runtime_ms_mean": 490.88866999945213,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 25.995713606825614
+      },
+      "genetic": {
+        "km_mean": 167.77423333333334,
+        "makespan_mean": 88.9114,
+        "runtime_ms_mean": 214.51698833261617,
+        "complete_rate": 1.0,
+        "km_gain_pct_mean": 23.359638377910745
+      }
+    }
+  }
+}

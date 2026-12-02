@@ -1,4 +1,5 @@
 PYTHON ?= python
+EXPERIMENTS_SMALL_ARGS ?=
 
 .PHONY: install test api frontend demo experiments-small experiments-full innopolis
 
@@ -22,10 +23,12 @@ frontend:
 	$(if $(wildcard frontend/package.json),npm --prefix frontend run dev,$(error The role 3 frontend package is missing))
 
 experiments-small:
-	$(if $(wildcard experiments/run_all.py),$(PYTHON) experiments/run_all.py --subset small,$(error The role 2 runner is missing))
+	$(PYTHON) -m experiments.run_all --subset stratified300 --limit 6 --out experiments/results/small.csv $(EXPERIMENTS_SMALL_ARGS)
 
 experiments-full:
-	$(if $(wildcard experiments/run_all.py),$(PYTHON) experiments/run_all.py --subset stratified300,$(error The role 2 runner is missing))
+	$(PYTHON) -m experiments.run_all --subset stratified300
+	$(PYTHON) -m experiments.aggregate
+	$(PYTHON) -m experiments.plots
 
 innopolis:
 	$(PYTHON) -m innopolis.build_case
