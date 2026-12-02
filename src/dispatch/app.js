@@ -1,0 +1,348 @@
+(() => {
+  "use strict";
+  const $=id=>document.getElementById(id);
+  const {cases:builtins,city:builtInCity}=globalThis.DispatchScenarios;
+  const startHours={morning:7,daytime:10,evening:17,night:22};
+  const events=$("events"), fleet=$("fleet"), theme=$("theme");
+  const view=BenchmarkView.createView($("map"),$("tags"));
+  const timeFormatter=new Intl.NumberFormat("en",{maximumFractionDigits:2});
+  const display=n=>timeFormatter.format(n+1e-10);
+  const safeId=input=>String(input.id||"scenario").replace(/[^a-zA-Z0-9._-]/g,"_");
+  let input, sourceDocument, cityMap, sim, playing=false, timeOverride=null, shownLogs=-1;
+  const lighting={blend:0,night:0,sunrise:0,sunset:0};
+
+  function readCity(item) {
+    const map=item.map;
+    const point=p=>Array.isArray(p) && p.length>=2 && [p[0],p[1]].every(Number.isFinite);
+    const line=(p,min)=>Array.isArray(p) && p.length>=min && p.every(point);
+    const rows=(list,test)=>Array.isArray(list) && list.every(test);
+    if(item.version!==1 || !map || !item.scenario ||
+        !rows(item.scenario.nodes,n=>n && Number.isFinite(n.x_km) && Number.isFinite(n.y_km)) ||
+        !rows(map.roads,r=>Array.isArray(r) && line(r[0],2) && [0,1,2].includes(r[1])) ||
+        !rows(map.buildings,r=>Array.isArray(r) && line(r[0],3) && Number.isFinite(r[1]) && r[1]>0 &&
+          (r[4]===undefined || rows(r[4],hole=>line(hole,3)))) ||
+        !rows(map.terrain,r=>Array.isArray(r) && line(r[0],3) && ["green","urban","water"].includes(r[1])) ||
+        !rows(item.scenario.stations,r=>r && (!r.point || point(r.point)))) {
+      throw new Error("The Innopolis scenario must include a graph with coordinates, roads, buildings, and terrain.");
+    }
+    return map;
+  }
+  function upgradeCity(item) {
+    if(item===builtInCity || item.scenario.id!==builtInCity.scenario.id ||
+      !Array.isArray(item.map.origin) || !builtInCity.map.origin.every((value,i)=>value===item.map.origin[i])) return item;
+    const labels=new Map(builtInCity.scenario.stations.map(s=>[s.id,s.label]));
+    const stations=item.scenario.stations.map(s=>{
+      const label=labels.get(s.id);
+      return label && (!s.label || /\p{Script=Cyrillic}/u.test(s.label)) ? {...s,label} : s;
+    });
+    if(!stations.some(s=>s.id==="muse-of-tech")){
+      const place=builtInCity.scenario.stations.find(s=>s.id==="muse-of-tech");
+      const expected=builtInCity.scenario.nodes.find(n=>n.id===place.node_id);
+      const target=item.scenario.nodes.find(n=>n.id===expected.id &&
+        Math.hypot(n.x_km-expected.x_km,n.y_km-expected.y_km)<.00001);
+      if(target){
+        const total=stations.reduce((sum,s)=>sum+s.available,0);
+        const quantity=Math.min(place.available,Math.max(0,200-total));
+        stations.push({...place,available:quantity,target:quantity});
+      }
+    }
+    const buildings=[...item.map.buildings];
+    const hasPopov=b=>b[2]==="landmark-popov";
+    const isMuseHotel=b=>b[2]==="hotel" && (
+      /muse of tech|kravt/i.test(b[3]) ||
+      b[0].every(([x,z])=>Math.hypot(x-119.3,z+334.8)<45)
+    );
+    for(const landmark of [hasPopov,isMuseHotel]){
+      if(!buildings.some(landmark)) buildings.push(builtInCity.map.buildings.find(landmark));
+    }
+    return {...item,scenario:{...item.scenario,stations},map:{...item.map,buildings}};
+  }
+  const algorithmList=$("algorithm"), objectiveList=$("objective");
+  for(const [id,label] of Object.entries(BenchmarkEngine.algorithms))
+    algorithmList.add(new Option(label,id));
+  let compareCases=new Map(), calculationCase=null, calculationObjective;
+
+  function projected(caseData,serviceRate,algorithm) {
+    if(!compareCases.has(algorithm)){
+      const options={algorithm,objective:objectiveList.value};
+      const preview=BenchmarkEngine.createSimulation(caseData,options,serviceRate);
+      preview.advance(caseData.deadline_minutes);
+      compareCases.set(algorithm,preview);
+    }
+    return compareCases.get(algorithm);
+  }
+  function reportRow(...values) {
+    const row=document.createElement("tr");
+    for(const value of values){
+      const cell=document.createElement("td");
+      if(value instanceof HTMLElement) cell.append(value);
+      else cell.textContent=value;
+      row.append(cell);
+    }
+    return row;
+  }
+  function renderPlan(preview) {
+    const stationName=id=>{
+      const station=preview.idx.stations.get(id);
+      return station?.label || id;
+    };
+    $("allocation-rows").replaceChildren(...input.stations.map(s=>
+      reportRow(stationName(s.id),s.available,s.target,preview.stock.get(s.id))));
+    const rows=[];
+    for(const [i,state] of preview.states.entries()){
+      const truck=preview.plan.vans[i];
+      let node=truck.start_node_id;
+      let previous=stationName(input.stations.find(s=>s.node_id===node)?.id || node);
+      for(const [index,stop] of truck.stops.entries()){
+        const arrival=preview.idx.stations.get(stop.station_id).node_id;
+        const name=stationName(stop.station_id);
+        const actual=state.visits[index];
+        const ids=actual?.edge_ids ?? sim.router.path(node,arrival)?.edges;
+        const path=document.createElement("details"), title=document.createElement("summary");
+        const change=stop.pickup?"+"+stop.pickup:"−"+stop.drop;
+        title.textContent=previous+" → "+name+" ("+change+")";
+        path.append(title);
+        if(ids){
+          const edges=ids.map(id=>preview.idx.edges.get(id));
+          path.append([node,...edges.map(edge=>edge.to)].join(" → "));
+          if(!actual) path.append(" · planned");
+          rows.push(reportRow(truck.id+" / "+(index+1),path,
+            display(edges.reduce((sum,edge)=>sum+preview.router.minutes(edge),0))));
+        } else {
+          path.append("No path available");
+          rows.push(reportRow(truck.id+" / "+(index+1),path,"—"));
+        }
+        node=arrival;previous=name;
+      }
+    }
+    $("route-rows").replaceChildren(...(rows.length?rows:[reportRow("—","No stops","—")]));
+  }
+  function renderComparison() {
+    const options=Object.entries(BenchmarkEngine.algorithms);
+    const rows=options.map(([id,label])=>{
+      const metrics=compareCases.get(id)?.metrics();
+      const row=reportRow(label,metrics?display(metrics.distance):"—",
+        metrics?.finish!=null?display(metrics.finish):"—",metrics?.unmet ?? "—",
+        metrics?(metrics.complete?"Complete":"Incomplete"):"—");
+      if(id===algorithmList.value) row.setAttribute("aria-current","true");
+      return row;
+    });
+    $("compare-rows").replaceChildren(...rows);
+  }
+  function load(item, keepCamera=false) {
+    const raw=item;
+    if(item?.format==="innopolis-map" && item!==sourceDocument){
+      readCity(item);
+      item=upgradeCity(item);
+    }
+    const map=raw===sourceDocument?cityMap:item?.format==="innopolis-map"?item.map:null;
+    const caseData=raw===sourceDocument?input:map?item.scenario:item;
+    const rate=map ? (caseData.service_minutes_per_scooter ?? .10) : 0;
+    if(calculationCase!==caseData || calculationObjective!==objectiveList.value){
+      BenchmarkEngine.validate(caseData);
+      compareCases=new Map();calculationCase=caseData;calculationObjective=objectiveList.value;
+    }
+    const preview=projected(caseData,rate,algorithmList.value);
+    const initialized=BenchmarkEngine.createSimulation(caseData,false,rate,preview.plan);
+    playing=false;
+    timeOverride=null;
+    sim=initialized;input=caseData;sourceDocument=raw;cityMap=map;
+    shownLogs=-1;
+    $("case-id").textContent=(typeof item.title==="string" && map ? item.title : input.id)||"Custom scenario";
+    $("subtitle").textContent=map?"Innopolis · Road network from OpenStreetMap":"Benchmarks v2 · Road network and van routes";
+    $("city-credit").hidden=!map;
+    $("map").dataset.mode=map?"city":"benchmark";
+    view.setup(input,sim,map,keepCamera);
+    const tracking=$("follow-van"), tracked=keepCamera?tracking.value:"";
+    tracking.replaceChildren(new Option("Full map",""),...sim.states.map(state=>new Option("Follow "+state.id,state.id)));
+    if(sim.states.some(state=>state.id===tracked)) tracking.value=tracked;
+    $("file-error").textContent="";
+    $("solver-error").textContent="";
+    renderPlan(preview);
+    renderComparison();
+    drawUI();
+  }
+  function lightMinute() {return timeOverride ?? (startHours[input.period]*60+sim.now)%1440;}
+  function clockLabel(minute) {
+    return String(Math.floor(minute/60)).padStart(2,"0")+":"+String(Math.floor(minute%60)).padStart(2,"0");
+  }
+  const sunriseMinute=405, sunsetMinute=1205;
+  function smoothRange(from,to,minute) {
+    const t=Math.max(0,Math.min(1,(minute-from)/(to-from)));
+    return t*t*(3-2*t);
+  }
+  function timeLighting(minute) {
+    const sunrise=smoothRange(330,sunriseMinute,minute)*(1-smoothRange(sunriseMinute,480,minute));
+    const sunset=smoothRange(1110,sunsetMinute,minute)*(1-smoothRange(sunsetMinute,1305,minute));
+    const night=1-smoothRange(330,480,minute)+smoothRange(1110,1305,minute);
+    return {blend:night,night,sunrise,sunset};
+  }
+  function mapLighting() {
+    const mode=theme.value;
+    if(mode==="sunrise" || mode==="sunset") return timeLighting(mode==="sunrise"?sunriseMinute:sunsetMinute);
+    const target=timeLighting(lightMinute());
+    if(mode==="auto") return target;
+    return {blend:mode==="dark"?1:0,night:target.night,sunrise:0,sunset:0};
+  }
+  function row(element,left,right,color) {
+    const li=document.createElement("li"), key=document.createElement("strong"), val=document.createElement("span");
+    if(color){
+      const dot=document.createElement("i");
+      dot.style.setProperty("--van",color);
+      key.append(dot);
+    }
+    key.append(document.createTextNode(left));val.className="load";val.textContent=right;
+    li.append(key,val);element.append(li);
+  }
+  function renderLogs() {
+    if(shownLogs===sim.log.length) return;
+    shownLogs=sim.log.length;
+    events.replaceChildren();
+    if(!shownLogs){
+      row(events,"Road closures applied","0");
+      return;
+    }
+    for (const data of sim.log) {
+      const li=document.createElement("li"), time=document.createElement("time");
+      li.dataset.kind=data.kind;
+      time.textContent=display(data.at)+" min";
+      li.append(time,document.createTextNode(data.text));
+      events.append(li);
+    }
+    events.scrollTop=events.scrollHeight;
+  }
+  function drawUI() {
+    const result=sim.metrics();
+    const totalRemaining=sim.states.reduce((sum,state)=>{
+      const e=state.traversal;
+      return sum+(e ? e.edge.distance_km*Math.max(0,(e.arrives-sim.now)/(e.arrives-e.start)) : 0);
+    },0);
+    $("km").textContent=display(Math.max(0,result.distance-totalRemaining));
+    $("makespan").textContent=result.finish===null?"—":display(result.finish);
+    $("deficit").textContent=result.unmet;
+    $("reroutes").textContent=result.reroutes;
+    const finished=sim.done();
+    $("status").textContent=finished ?
+      (result.complete ? "Solution complete · complete: true" : "Solution incomplete · complete: false") :
+      (playing?"Simulation running":sim.now>0?"Simulation paused":"Plan ready") + " · deadline "+input.deadline_minutes+" min";
+    $("status").dataset.error=String(finished && !result.complete);
+    $("play").textContent=playing?"Pause":finished?"Restart":sim.now>0?"Resume":"Start";
+    const next=sim.events.find(e=>e.at_minute>sim.now+1e-9);
+    $("next").disabled=finished || !next;
+    $("finish").disabled=finished;
+    $("export").disabled=!result.complete;
+    $("export-hint").textContent=cityMap ?
+      "City travel schedules include loading time. The v2 evaluator assumes instant loading and unloading." :
+      result.complete ? "The export includes edge_ids and uses [] for a stop at the current node."
+      : "Available after a complete run.";
+    fleet.replaceChildren();
+    for(const [i,s] of sim.states.entries()){
+      const handling=sim.activity(s);
+      const task=handling ? handling.kind+(handling.done===undefined ? "" : " "+handling.done+"/"+handling.quantity) : "";
+      const state=s.error?"Error":s.finished!==null?"Finished at "+display(s.finished)+" min":
+        task || (s.traversal?(cityMap ? (s.traversal.edge.street_name || "In transit") :
+          s.traversal.edge.from+" → "+s.traversal.edge.to):cityMap?"At start":s.node);
+      row(fleet,s.id+" · "+state,s.load+" / "+s.capacity,BenchmarkView.vanColor(i));
+    }
+    renderLogs();
+  }
+  function advance(minute) {
+    sim.advance(minute);
+    if(sim.done()) playing=false;
+    drawUI();
+  }
+  function drawFrame() {
+    const time=lightMinute(), label=clockLabel(time);
+    $("clock").textContent=label+" · "+display(sim.now)+" min elapsed";
+    $("light-time").value=label;
+    $("light-slider").setAttribute("aria-valuetext",label);
+    if(timeOverride===null && document.activeElement!==$("light-slider")) $("light-slider").value=Math.floor(time);
+    view.draw(sim,lighting);
+  }
+  function exported() {
+    const solution=sim.solution();
+    if(!solution) return;
+    const url=URL.createObjectURL(new Blob([JSON.stringify(solution,null,2)+"\n"],{type:"application/json"}));
+    const a=document.createElement("a");
+    a.href=url;
+    a.download=safeId(input)+".solution.json";
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1200);
+  }
+  $("import").onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    try {
+      const data=JSON.parse((await file.text()).replace(/^\uFEFF/,""));
+      load(data);
+    } catch(error) {
+      $("file-error").textContent="Could not load the file. "+error.message;
+    }
+    e.target.value="";
+  };
+  $("play").onclick=()=>{
+    if(sim.done()) load(sourceDocument,true);
+    playing=!playing;
+    if(playing) advance(sim.now);
+    else drawUI();
+  };
+  $("next").onclick=()=>{
+    const next=sim.events.find(e=>e.at_minute>sim.now+1e-9);
+    if(next){playing=false;advance(next.at_minute);}
+  };
+  $("finish").onclick=()=>{
+    playing=false;advance(input.deadline_minutes);
+  };
+  $("reset").onclick=()=>load(sourceDocument,true);
+  function changeSolver() {
+    try {load(sourceDocument,true);}
+    catch(error) {$("solver-error").textContent=error.message;}
+  }
+  algorithmList.onchange=changeSolver;
+  objectiveList.onchange=changeSolver;
+  $("compare").onclick=()=>{
+    try {
+      $("solver-error").textContent="";
+      const rate=cityMap ? (input.service_minutes_per_scooter ?? .10) : 0;
+      for(const algorithm of Object.keys(BenchmarkEngine.algorithms)) projected(input,rate,algorithm);
+      renderComparison();
+    } catch(error) {$("solver-error").textContent=error.message;}
+  };
+  $("export").onclick=exported;
+  $("plus").onclick=()=>view.zoom(1.21);
+  $("minus").onclick=()=>view.zoom(1/1.21);
+  $("fit").onclick=()=>{$("follow-van").value="";view.fit();};
+  $("follow-van").onchange=e=>view.follow(e.target.value);
+  $("light-slider").oninput=e=>{timeOverride=Number(e.target.value);};
+  $("speed").oninput=e=>{
+    const label="×"+display(Number(e.target.value));
+    $("speed-label").value=label;
+    e.target.setAttribute("aria-valuetext",label);
+  };
+  $("sync").onclick=()=>{timeOverride=null;};
+  const reduced=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let last=performance.now();
+  function frame(now) {
+    const dt=Math.max(0,Math.min(.10,(now-last)/1000));
+    last=now;
+    if(playing) advance(sim.now+dt*Number($("speed").value)*(cityMap ? .10 : .40));
+    const target=mapLighting(), mix=1-Math.exp(-dt*5);
+    for(const key of Object.keys(lighting)){
+      const delta=target[key]-lighting[key];
+      lighting[key]=reduced || Math.abs(delta)<.003 ? target[key] : lighting[key]+delta*mix;
+    }
+    drawFrame();
+    requestAnimationFrame(frame);
+  }
+  load(builtins[0]);
+  Object.assign(lighting,mapLighting());
+  requestAnimationFrame(frame);
+  DispatchAssets.load().then(assets=>{
+    view.setAssets(assets);
+    view.setup(input,sim,cityMap,true);
+    $("map").dataset.assetStatus="ready";
+  }).catch(error=>{
+    $("map").dataset.assetStatus="failed";
+    $("file-error").textContent="Could not load the GLB models."+error.message;
+  });
+})();
