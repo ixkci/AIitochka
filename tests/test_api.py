@@ -63,11 +63,11 @@ def test_compare_rows_and_check_endpoint():
     assert check.status_code == 200 and check.json() == run["metrics"]
 
 
-def test_opt_in_distance_routing_in_api():
+def test_auto_distance_routing_in_api():
     case = small_case("ABD", [road("ad", "A", "D", 4, 6), road("ab", "A", "B", 5, 2),
                              road("bd", "B", "D", 5, 2)],
                       [station("a", "A", 10, 0), station("d", "D", 140, 150)])
-    response = client.post("/api/run", json={"case": case, "routing": "distance"})
+    response = client.post("/api/run", json={"case": case})
     assert response.status_code == 200
     run = response.json()
     assert run["routing"] == "distance" and run["metrics"]["complete"] and run["metrics"]["distance_km"] == 4
@@ -75,8 +75,20 @@ def test_opt_in_distance_routing_in_api():
                                                 "algos": ["nearest", "genetic"]})
     assert compare.status_code == 200
     assert all(row["routing"] == "distance" and row["complete"] for row in compare.json())
-    rejected = client.post("/api/run", json={"case": case, "routing": "distance", "mode": "live"})
-    assert rejected.status_code == 400 and "mode=known" in rejected.json()["error"]
+    live = client.post("/api/run", json={"case": case, "routing": "distance", "mode": "live"})
+    assert live.status_code == 200 and live.json()["metrics"]["distance_km"] == 4
+    rejected = client.post("/api/run", json={"case": case, "routing": "distance", "objective": "makespan"})
+    assert rejected.status_code == 400 and "objective=km" in rejected.json()["error"]
+
+
+def test_api_accepts_a_pathfinder_and_reports_the_effective_method():
+    request = {"case_id": "easy_daytime_s11", "algo": "nearest"}
+    astar = client.post("/api/run", json=request).json()
+    dijkstra = client.post("/api/run", json={**request, "pathfinding": "dijkstra"}).json()
+    assert astar["pathfinding"] == "astar" and dijkstra["pathfinding"] == "dijkstra"
+    assert astar["solution"] == dijkstra["solution"] and astar["metrics"] == dijkstra["metrics"]
+    fallback = client.post("/api/run", json={"case_id": "edge_single_transfer"}).json()
+    assert fallback["pathfinding"] == "dijkstra" and fallback["metrics"]["complete"]
 
 
 @pytest.mark.parametrize("body", [

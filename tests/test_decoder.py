@@ -18,7 +18,8 @@ from scooters.simulate import simulate
 
 def replay(problem, decoder, order):
     plan = decoder.decode(order)
-    paths = simulate(problem, plan).paths
+    planned = decoder.router.plan_paths(problem, plan, decoder.problem.planning_closed, by_distance=decoder.by_distance)
+    paths = simulate(problem, plan, initial_paths=planned).paths
     return official_benchmark().evaluate(problem.case, to_official(plan, paths, problem.trucks))
 
 
@@ -52,7 +53,7 @@ def test_exhaustive_ordering_and_bounded_heuristics(objective):
         ("A", "B", 14, 1), ("B", "A", 20, 2), ("C", "D", 7, 3), ("D", "C", 16, 5),
         ("A", "D", 10, 4), ("B", "C", 8, 6), ("C", "B", 5, 5), ("D", "A", 12, 4))],
         [station("a", "A", 14, 0), station("b", "B", 0, 14), station("c", "C", 14, 0),
-         station("d", "D", 122, 136)], starts=("A", "C"))
+         station("d", "D", 122, 136)], starts=("A", "A"))
     problem = case_from_dict(case)
     decoder = Decoder(problem, objective)
     assert decoder.n_tasks == 4
@@ -119,6 +120,34 @@ def test_pairing_reassigns_a_flexible_source_to_serve_the_constrained_receiver(e
         assert (metrics["distance_km"], metrics["makespan_minutes"]) == (4, 2)
 
 
+def test_min_cost_pairing_avoids_expensive_match_left_by_receiver_order():
+    problem = case_from_dict(small_case(
+        "ABCD", [road("ab", "A", "B", 1, 1), road("ad", "A", "D", 4, 2),
+                 road("cb", "C", "B", 4, 2), road("cd", "C", "D", 1, 100)],
+        [station("a", "A", 10, 0), station("b", "B", 0, 10), station("c", "C", 10, 0),
+         station("d", "D", 130, 140)], starts=("A", "C"),
+    ))
+    decoder = Decoder(problem)
+    assert {(task.src, task.dst) for task in decoder.problem.tasks} == {("a", "d"), ("c", "b")}
+    metrics = replay(problem, decoder, decoder.greedy_order())
+    assert metrics["complete"] and metrics["distance_km"] == 4
+    fastest = Decoder(problem, routing="fastest")
+    assert replay(problem, fastest, fastest.greedy_order())["distance_km"] == 101
+
+
+@pytest.mark.parametrize("fast_distance,winner", [(9, "v1"), (1, "v0")])
+def test_decoder_assigns_by_incremental_distance_then_fleet_finish(fast_distance, winner):
+    problem = case_from_dict(small_case(
+        "ABSD", [road("as", "A", "S", 1, fast_distance), road("bs", "B", "S", 3, 1),
+                 road("sd", "S", "D", 2, 2)],
+        [station("s", "S", 10, 0), station("d", "D", 140, 150)], starts=("A", "B"),
+    ))
+    decoder = Decoder(problem)
+    assert {tid for tid, stops in decoder.decode([0]).items() if stops} == {winner}
+    metrics = replay(problem, decoder, [0])
+    assert metrics["complete"] and metrics["distance_km"] == 3
+
+
 def test_radix_preserves_primary_metric_and_infeasibility_priority():
     km = Score("km", km_bound=20_000, time_bound=18_000)
     time = Score("makespan", km_bound=20_000, time_bound=18_000)
@@ -128,6 +157,10 @@ def test_radix_preserves_primary_metric_and_infeasibility_priority():
     assert time(1000, 10000) > time(1001, 1000)
     assert time(1000, 10000) < time(1001, 10000)
     assert km(20_000, 18_000) < km(0, 0, remaining=1)
-    compact = Score("km", 10**400, 10**400)
-    assert compact.compact and 0 < compact(10**400, 0) < compact(0, 0, 1)
-    assert isfinite(compact(0, 0, 200))
+    large = 10**400
+    wide = Score("km", large, large)
+    assert 0 < wide(large, 0) < wide(0, 0, 1)
+    assert isfinite(wide(0, 0, 200))
+    assert float(wide(large - 1, large)) == float(wide(large, 0))
+    assert wide(large - 1, large) < wide(large, 0)
+    assert wide(large, 0) < wide(large, 1)

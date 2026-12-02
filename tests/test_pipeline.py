@@ -116,8 +116,8 @@ def test_distance_routing_respects_deadline_and_known_closures(deadline, events,
                              road("bd", "B", "D", 5, 2)],
                       [station("a", "A", 10, 0), station("d", "D", 140, 150)],
                       deadline=deadline, events=events)
-    fastest = run_pipeline(case, "genetic", 0)
-    shorter = run_pipeline(case, "genetic", 0, routing="distance")
+    fastest = run_pipeline(case, "genetic", 0, routing="fastest")
+    shorter = run_pipeline(case, "genetic", 0)
     assert fastest.metrics["complete"] and shorter.metrics["complete"]
     assert fastest.routing == "fastest"
     assert (fastest.metrics["distance_km"], fastest.metrics["makespan_minutes"]) == (6, 4)
@@ -125,6 +125,34 @@ def test_distance_routing_respects_deadline_and_known_closures(deadline, events,
     assert (shorter.metrics["distance_km"], shorter.metrics["makespan_minutes"]) == expected
     assert from_official(shorter.solution) == from_official(fastest.solution)
     assert shorter.metrics == official_benchmark().evaluate(case, shorter.solution)
+
+
+def test_fixed_route_chooses_where_to_spend_time_slack_jointly():
+    case = small_case("ABD", [road("ab_fast", "A", "B", 1, 5), road("ab_short", "A", "B", 5, 4),
+                             road("bd_fast", "B", "D", 1, 10), road("bd_short", "B", "D", 5, 1)],
+                      [station("b", "B", 10, 0), station("d", "D", 140, 150)], deadline=6)
+    for index, node in enumerate(case["nodes"]):
+        node.update(x_km=index, y_km=0)
+    result = run_pipeline(case, "genetic", 0)
+    assert result.metrics["complete"] and result.pathfinding == "astar"
+    assert result.solution["routes"][0]["stops"][-1]["edge_ids"] == ["bd_short"]
+    assert (result.metrics["distance_km"], result.metrics["makespan_minutes"]) == (6, 6)
+    fastest = run_pipeline(case, "genetic", 0, "makespan")
+    assert fastest.metrics["complete"]
+    assert (fastest.metrics["distance_km"], fastest.metrics["makespan_minutes"]) == (15, 2)
+
+
+def test_live_detour_uses_distance_within_remaining_deadline():
+    case = small_case("AXBD", [road("ax", "A", "X", 2, 1), road("xd", "X", "D", 1, 1),
+                               road("fast", "X", "D", 2, 7), road("xb", "X", "B", 3, 2),
+                               road("bd", "B", "D", 3, 2)],
+                      [station("a", "A", 10, 0), station("d", "D", 140, 150)], deadline=8,
+                      events=[{"at_minute": 1, "edge_ids": ["xd"]}])
+    run = run_pipeline(case, "genetic", 0, mode="live")
+    assert run.metrics["complete"] and (run.metrics["distance_km"], run.metrics["makespan_minutes"]) == (5, 8)
+    assert run.replans[0]["old_path"] == ["xd"]
+    assert run.replans[0]["new_path"] == ["xb", "bd"]
+    assert run.metrics == official_benchmark().evaluate(case, run.solution)
 
 
 @pytest.mark.parametrize("deadline,expected", [(10, (8, 7)), (11, (5, 11))])

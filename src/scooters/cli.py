@@ -11,7 +11,7 @@ from .decoder import MODES
 from .io import official_benchmark, read_json, save_json
 from .objective import OBJECTIVES
 from .pipeline import RunResult, run_pipeline
-from .routing import ROUTING_POLICIES
+from .routing import PATHFINDING_METHODS, ROUTING_POLICIES
 
 CSV_FIELDS = ("case_id", "difficulty", "period", "algo", "mode", "objective", "algo_seed", "status",
               "complete", "unmet_target", "target_coverage", "makespan_min", "distance_km", "vehicle_min",
@@ -72,7 +72,8 @@ def main(argv: list[str] | None = None) -> int:
     solve.add_argument("--algo", choices=ALGOS, default="official_greedy")
     solve.add_argument("--seed", type=int, default=0)
     solve.add_argument("--out", type=Path, required=True)
-    solve.add_argument("--routing", choices=ROUTING_POLICIES, default="fastest")
+    solve.add_argument("--routing", choices=ROUTING_POLICIES, default="auto")
+    solve.add_argument("--pathfinding", choices=PATHFINDING_METHODS, default="astar")
     _options(solve)
     check = commands.add_parser("check")
     check.add_argument("case", type=Path)
@@ -86,12 +87,14 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         if args.command == "solve":
-            result = run_pipeline(args.case, args.algo, args.seed, args.objective, args.mode, routing=args.routing)
+            result = run_pipeline(args.case, args.algo, args.seed, args.objective, args.mode,
+                                  routing=args.routing, pathfinding=args.pathfinding)
             if result.solution is None:
                 raise ValueError(result.metrics["error"])
             save_json(result.solution, args.out)
-            print(json.dumps({key: value for key, value in result.metrics.items() if key != "routes"},
-                             ensure_ascii=False, allow_nan=False))
+            summary = {key: value for key, value in result.metrics.items() if key != "routes"}
+            summary["pathfinding"] = result.pathfinding
+            print(json.dumps(summary, ensure_ascii=False, allow_nan=False))
         elif args.command == "check":
             metrics = official_benchmark().evaluate(read_json(args.case), read_json(args.solution))
             print(json.dumps(metrics, ensure_ascii=False, allow_nan=False))

@@ -2,11 +2,12 @@
 
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 from typing import Iterable
 
 OBJECTIVES = ("km", "makespan")
 _EXACT_FLOAT_LIMIT = 1 << 53
-_COMPACT_LIMIT = (1 << 26) - 1
+Cost = float | Fraction
 
 
 def tick_scale(weights: Iterable[float]) -> int:
@@ -22,7 +23,7 @@ def ticks(value: float, scale: int) -> int:
 
 @dataclass(frozen=True, slots=True)
 class Score:
-    """Encode feasible pairs in one binary64 number using a bounded radix."""
+    """Encode a lexicographic score with an exact radix and a finite numeric value."""
 
     objective: str
     km_bound: int
@@ -33,18 +34,17 @@ class Score:
             raise ValueError(f"Unknown objective: {self.objective}")
 
     @property
-    def compact(self) -> bool:
-        return (self.km_bound + 1) * (self.time_bound + 1) > _EXACT_FLOAT_LIMIT - 512
+    def limit(self) -> int:
+        return (self.km_bound + 1) * (self.time_bound + 1)
 
-    def __call__(self, km: int, minutes: int, remaining: int = 0) -> float:
-        km_bound, time_bound = self.km_bound, self.time_bound
-        if self.compact:
-            km_factor = max(1, (km_bound + _COMPACT_LIMIT - 1) // _COMPACT_LIMIT)
-            time_factor = max(1, (time_bound + _COMPACT_LIMIT - 1) // _COMPACT_LIMIT)
-            km, km_bound = km // km_factor, km_bound // km_factor
-            minutes, time_bound = minutes // time_factor, time_bound // time_factor
+    def __call__(self, km: int, minutes: int, remaining: int = 0) -> Cost:
         if remaining:
-            return float((km_bound + 1) * (time_bound + 1) + remaining)
-        if self.objective == "km":
-            return float(km * (time_bound + 1) + minutes)
-        return float(minutes * (km_bound + 1) + km)
+            rank = self.limit + remaining
+        elif self.objective == "km":
+            rank = km * (self.time_bound + 1) + minutes
+        else:
+            rank = minutes * (self.km_bound + 1) + km
+        scale = self.limit + 200  # Version 2 cases contain at most 200 scooters.
+        if scale <= _EXACT_FLOAT_LIMIT:
+            return float(rank)
+        return Fraction(rank, scale)
