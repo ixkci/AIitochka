@@ -1,5 +1,7 @@
 # Scooter redistribution algorithms
 
+The primary objective is total distance in kilometers. Makespan, the finish time of the last truck, breaks ties for task orders with equal distance. Vehicle minutes are reported as a metric. The permutation solvers receive this ranking through the evaluator's scalar cost.
+
 ## Official greedy
 
 - Delegates route construction to the benchmark's `greedy(case)` solver.
@@ -12,7 +14,7 @@
 ## Nearest
 
 - The earliest available truck selects the closest station where it can pick up or drop off scooters.
-- Truck IDs break ties in availability. Travel minutes, distance, and station ID determine station priority, in that order.
+- Truck IDs break ties in availability. Distance, travel minutes, and station ID determine station priority, in that order.
 - A pickup uses the smaller of free truck capacity and station surplus. A drop uses the smaller of truck load and station deficit.
 - Per stop, the search sorts the trucks and can scan every station for each truck, including shortest-path lookups.
 - The rule is deterministic and can build a plan without evaluating task permutations.

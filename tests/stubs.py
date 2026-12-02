@@ -45,7 +45,7 @@ class StubProblem:
 
 
 class StubEvaluator:
-    """Score seven tasks by inversion count plus ten, with a known minimum of ten."""
+    """Score seven tasks using toy distance and makespan metrics."""
 
     tasks = (("a", "b"), ("a", "b"), ("a", "d"), ("a", "d"), ("c", "b"), ("c", "d"), ("c", "d"))
     n_tasks = len(tasks)
@@ -58,8 +58,14 @@ class StubEvaluator:
         """Score a valid permutation and reject malformed permutations."""
         assert sorted(order) == list(range(self.n_tasks))
         self.calls += 1
+        distance_km, makespan_minutes = self.metrics(order)
+        # Toy distances are whole kilometers and makespan is below 100 minutes.
+        return distance_km + makespan_minutes / 100
+
+    def metrics(self, order: list[int]) -> tuple[int, int]:
+        """Return toy distance and makespan in objective priority order."""
         inversions = sum(left > right for index, left in enumerate(order) for right in order[index + 1 :])
-        return float(10 + inversions)
+        return 10 + inversions, 20 - order[0]
 
     def decode(self, order: list[int]) -> StubPlan:
         """Alternate one-scooter tasks between the two trucks."""
@@ -70,5 +76,5 @@ class StubEvaluator:
         return plan
 
     def greedy_order(self) -> list[int]:
-        """Return a deterministic starting order with a cost of twelve."""
+        """Return a deterministic starting order with a distance of 12 km."""
         return [0, 2, 1, 3, 5, 4, 6]

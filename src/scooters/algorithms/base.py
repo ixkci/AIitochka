@@ -35,7 +35,7 @@ class Evaluator(Protocol):
     n_tasks: int
 
     def cost(self, order: list[int]) -> float:
-        """Return the objective value to minimize."""
+        """Return a scalar score that preserves distance-then-makespan ordering for km."""
 
     def decode(self, order: list[int]) -> Plan:
         """Decode a permutation into truck routes."""

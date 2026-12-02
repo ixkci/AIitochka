@@ -21,7 +21,7 @@ class Nearest:
     def solve(
         self, problem: Problem, ev: Evaluator, rng: Random, budget: Budget
     ) -> SolveResult:
-        """Construct a plan on the full graph using minutes and distance."""
+        """Construct a plan on the full graph using distance, then minutes."""
         from scooters.io import from_official
 
         # ASSUMPTION: Use case records and from_official to avoid depending on
@@ -46,9 +46,9 @@ class Nearest:
                         destination = stations[sid]["node_id"]
                         minutes = problem.minutes(node, destination)
                         if isfinite(minutes):
-                            candidates.append((minutes, problem.km(node, destination), sid))
+                            candidates.append((problem.km(node, destination), minutes, sid))
                 if candidates:
-                    minutes, _, sid = min(candidates)
+                    _, minutes, sid = min(candidates)
                     break
             else:
                 raise ValueError("No truck can reach a station with a feasible action")

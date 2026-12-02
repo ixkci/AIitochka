@@ -86,6 +86,20 @@ def test_valid_result(name: str, toy_adapters: list[dict]) -> None:
         assert plan["v0"][0] == StubStop("a", pickup=4)
 
 
+@pytest.mark.parametrize("a_km,c_minutes", [(2.0, 3.0), (1.0, 1.0)])
+def test_nearest_prioritizes_distance_then_minutes(
+    a_km: float, c_minutes: float, toy_adapters: list[dict], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    problem = StubProblem()
+    monkeypatch.setattr(problem, "km", lambda start, end: a_km if (start, end) == ("X", "A") else 1.0)
+    monkeypatch.setattr(
+        problem, "minutes", lambda start, end: {("X", "A"): 2.0, ("X", "C"): c_minutes}.get((start, end), 1.0)
+    )
+    result = ALGOS["nearest"].solve(problem, StubEvaluator(), Random(7), Budget())
+    assert result.plan is not None
+    assert result.plan["v0"][0] == StubStop("c", pickup=3)
+
+
 @pytest.mark.parametrize("name", ALGOS)
 def test_determinism(name: str, toy_adapters: list[dict]) -> None:
     problem = StubProblem()
@@ -101,7 +115,9 @@ def test_search_quality_budget_and_history(name: str) -> None:
     result = ALGOS[name].solve(StubProblem(), ev, Random(7), Budget(max_evals=300))
     assert 1 <= result.evals == ev.calls <= 300
     assert result.order is not None
-    baseline = ev.cost(ev.greedy_order())
+    greedy_order = ev.greedy_order()
+    assert ev.metrics(result.order) <= ev.metrics(greedy_order)
+    baseline = ev.cost(greedy_order)
     best_cost = ev.cost(result.order)
     assert best_cost <= baseline
     assert result.history[0] == (0, baseline)
@@ -120,7 +136,7 @@ def test_search_stops_after_time_limit(name: str, monkeypatch: pytest.MonkeyPatc
     result = ALGOS[name].solve(problem, ev, Random(7), Budget(max_evals=300, time_limit_s=1))
     assert result.evals == ev.calls == 1
     assert result.order == ev.greedy_order()
-    assert result.history == [(0, 12.0)]
+    assert result.history == [(0, 12.2)]
 
 
 @pytest.mark.parametrize("name", ("hill_climber", "simulated_annealing", "genetic"))
@@ -169,5 +185,5 @@ def test_pipeline_completes_benchmark_case(case_id: str, monkeypatch: pytest.Mon
 
     # ASSUMPTION: The pipeline takes the parsed benchmark case as its first argument.
     case = json.loads(case_path.read_text(encoding="utf-8-sig"))
-    result = run_pipeline(case, "hill_climber", 7, "makespan", "known", budget=Budget(max_evals=300))
+    result = run_pipeline(case, "hill_climber", 7, "km", "known", budget=Budget(max_evals=300))
     assert result.metrics["complete"] is True
