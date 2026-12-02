@@ -1,0 +1,16 @@
+level,algo,km_mean
+easy,official_greedy,17.7482
+easy,nearest,11.592
+easy,hill_climber,13.8479
+easy,simulated_annealing,13.8479
+easy,genetic,13.851033333333334
+medium,official_greedy,72.2823
+medium,nearest,33.7868
+medium,hill_climber,48.68143333333333
+medium,simulated_annealing,48.65933333333333
+medium,genetic,49.10176666666666
+hard,official_greedy,219.4606
+hard,nearest,85.1827
+hard,hill_climber,131.5998
+hard,simulated_annealing,131.05946666666665
+hard,genetic,133.89726666666667

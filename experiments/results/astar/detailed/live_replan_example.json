@@ -1,0 +1,60 @@
+{
+  "known": {
+    "case_id": "medium_night_s65",
+    "algo": "nearest",
+    "mode": "known",
+    "objective": "km",
+    "algo_seed": 0,
+    "difficulty": "medium",
+    "period": "night",
+    "status": "ok",
+    "runtime_ms": 5.877699994016439,
+    "reroute_count": 0,
+    "error": "",
+    "complete": true,
+    "unmet_target": 0,
+    "makespan_min": 26.660000000000004,
+    "distance_km": 38.370000000000005,
+    "vehicle_min": 66.35000000000001
+  },
+  "live": {
+    "case_id": "medium_night_s65",
+    "algo": "nearest",
+    "mode": "live",
+    "objective": "km",
+    "algo_seed": 0,
+    "difficulty": "medium",
+    "period": "night",
+    "status": "ok",
+    "runtime_ms": 12.436299992259592,
+    "reroute_count": 1,
+    "error": "",
+    "complete": true,
+    "unmet_target": 0,
+    "makespan_min": 25.960000000000004,
+    "distance_km": 35.2,
+    "vehicle_min": 64.44
+  },
+  "replans": [
+    {
+      "t": 10.23,
+      "event_at": 2,
+      "truck_id": "v0",
+      "node_id": "n021",
+      "station_id": "s018",
+      "stop_index": 7,
+      "reason": "edge closed",
+      "closed_edge_ids": [
+        "n021_n022"
+      ],
+      "old_path": [
+        "n021_n022"
+      ],
+      "new_path": [
+        "n021_n015",
+        "n015_n016",
+        "n016_n022"
+      ]
+    }
+  ]
+}
